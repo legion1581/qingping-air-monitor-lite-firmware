@@ -5,8 +5,7 @@
 //             column c is frame row c, two pixels per byte, low nibble first.
 //   other     1-bit, 2 MHz. Per page: B0 <page> 00 11, then 128 bytes; page p holds
 //             frame x 8p..8p+7 (bit 0 first), byte 127 - y holds frame row y.
-// Both streams as the stock firmware sends them (noxend/qingping-cgdn1, nemethhh/
-// esphome-qingping-cgdn1, both verified on hardware for lcd_id 1).
+// Both streams as the stock firmware sends them.
 #pragma once
 
 #include <stdbool.h>

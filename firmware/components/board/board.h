@@ -1,6 +1,5 @@
 // CGDN1 board: pins, power, LED, button, the factory record.
-// Pin map from the stock 4.8.5 image, confirmed on hardware by nemethhh/esphome-qingping-cgdn1
-// and noxend/qingping-cgdn1 (see docs/hardware.md).
+// Pin map: docs/hardware.md.
 #pragma once
 
 #include <stdbool.h>

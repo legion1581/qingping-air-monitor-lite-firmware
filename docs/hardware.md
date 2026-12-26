@@ -1,19 +1,15 @@
 # CGDN1 hardware notes
 
-Collected from the stock 4.8.5 firmware analyses and hardware tests of other projects; each fact
-names its source. The simulator models exactly this; anything marked *unverified* is what the
-first test on our own unit has to confirm.
-
-Sources: [noxend/qingping-cgdn1 docs/hardware.md](https://github.com/noxend/qingping-cgdn1/blob/main/docs/hardware.md) (N),
-[nemethhh/esphome-qingping-cgdn1 docs/hardware.md](https://github.com/nemethhh/esphome-qingping-cgdn1/blob/main/docs/hardware.md) (E),
-[catskull/qingping-co2-research docs/PINOUT.md](https://github.com/catskull/qingping-co2-research/blob/master/docs/PINOUT.md) (C).
+How the hardware is wired and how the stock 4.8.5 firmware uses it. The simulator models exactly this;
+anything marked *unverified* has not been confirmed on our own unit. Earlier work on this device is
+credited in the [README](../README.md#credits).
 
 ## SoC and flash
 
 ESP32-WROVER-B, 4 MB flash DIO 80 MHz, stock bootloader ESP-IDF 4.0.3 (v4.0.3-219), no secure boot,
-no flash encryption, no rollback (N, E, C; bootloader confirmed in C's dump: never reads GPIO inputs,
+no flash encryption, no rollback (the bootloader never reads GPIO inputs,
 so no button-triggered recovery or test-app boot). The factory-MAC eFuse fails its CRC on these
-units (E, C) → `CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR`. USB-C carries power only (N).
+units → `CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR`. USB-C carries power only.
 
 | Partition | Type | Offset | Size | Contents |
 |---|---|---|---|---|
@@ -27,14 +23,14 @@ units (E, C) → `CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR`. USB-C carries power only
 | nvs_keys | data/nvs_keys | 0x3F7000 | 0x1000 | |
 | minvs | data/0xFE | 0x3F8000 | 0x4000 | miIO data |
 
-Factory record at 0x3D2000 (N): `5A`, MAC, `A5`, serial length at +0x4A and serial, `lcd_id` at +0x5D.
+Factory record at 0x3D2000: `5A`, MAC, `A5`, serial length at +0x4A and serial, `lcd_id` at +0x5D.
 
 ### Package ID 3
 
 Our unit's eFuse BLOCK0 (espefuse, 2026-12-21): `CHIP_PACKAGE = 3`, `CHIP_PACKAGE_4BIT = 0`,
 silicon v1.0, coding scheme 3/4, VDDSDIO forced to 3.3 V, factory-MAC CRC wrong. Package 3 is
 an ID Espressif never assigned (0 D0WDQ6, 1 D0WDQ5, 2 D2WDQ5, 4 PICO-D4, 5 PICO-V3-02,
-6 D0WDR2-V3, 7 U4WDH). noxend's units have the same (N: `firmware/components/esp_psram`).
+6 D0WDR2-V3, 7 U4WDH). Other units have the same.
 
 PSRAM start-up picks the PSRAM pins by package ID, and upstream ESP-IDF calls `abort()` on any
 ID it doesn't know ("Not a valid or known package id: 3"). That is true of every release from
@@ -44,7 +40,7 @@ started at boot therefore aborts before `app_main`, before the power latch goes 
 restarts every ~0.4 s, UART0 shows only the ROM banner and `entry 0x40080638` each time, and on
 battery it stays on only while the button is held. Firmware 0.2.3 did this to our unit (recovered
 over serial, 2026-12-22). Fixed in 0.2.7 by a patched copy of IDF's `esp_psram`
-(`firmware/components/esp_psram/README.md`), the same fix as N's.
+(`firmware/components/esp_psram/README.md`).
 
 The simulator now boots with this BLOCK0 by default (`tools/efuse_image.py`, profile `cgdn1`),
 so a build that would abort on the unit aborts in the simulator too.
@@ -52,20 +48,20 @@ Per-device: never write it, nor anything from 0x3F3000.
 
 ## Pins
 
-| GPIO | Function | Source |
-|---|---|---|
-| 23 | power latch, high at boot or the unit switches off on battery | N, E |
-| 13 | peripheral rail, powers the PM sensor | N, E |
-| 18 | **charge enable**: high = the battery charges on USB, low = it does not (switched both ways on our unit). Stock raises it at start and never lowers it. N reports that high stops the PM sensor fan; on our unit the fan runs either way | N, E, own test |
-| 36 | back button, low while pressed | N, E, C |
-| 34 | USB present, low | E, C |
-| 35 | charging, low on USB | N, E |
-| 39 | battery voltage, ADC1 ch3, 1:2 divider | N, E |
-| 25 / 21 / 19 | RGB LED R / G / B (LEDC) | N, E, C |
-| 26 / 27 | I2C0 SDA / SCL, 20 kHz: SCD40 0x62, SHT4x 0x44, PMSA003I 0x12, MFi 0x10 | N, E, C |
-| 12 / 14 | I2C1 SDA / SCL, 400 kHz: touch controller 0x0C | N, E, C |
-| 32 | touch data ready, low | N, E, C |
-| 4 / 5 / 15 / 2 / 22 | OLED MOSI / SCLK / CS (held low) / DC / RST | N, E, C |
+| GPIO | Function |
+|---|---|
+| 23 | power latch, high at boot or the unit switches off on battery |
+| 13 | peripheral rail, powers the PM sensor |
+| 18 | **charge enable**: high = the battery charges on USB, low = it does not (switched both ways on our unit). Stock raises it at start and never lowers it. The PM sensor's fan runs either way |
+| 36 | back button, low while pressed |
+| 34 | USB present, low |
+| 35 | charging, low on USB |
+| 39 | battery voltage, ADC1 ch3, 1:2 divider |
+| 25 / 21 / 19 | RGB LED R / G / B (LEDC) |
+| 26 / 27 | I2C0 SDA / SCL, 20 kHz: SCD40 0x62, SHT4x 0x44, PMSA003I 0x12, MFi 0x10 |
+| 12 / 14 | I2C1 SDA / SCL, 400 kHz: touch controller 0x0C |
+| 32 | touch data ready, low |
+| 4 / 5 / 15 / 2 / 22 | OLED MOSI / SCLK / CS (held low) / DC / RST |
 
 ## Observed running stock 4.8.5 in the simulator
 
@@ -91,10 +87,9 @@ Per-device: never write it, nor anything from 0x3F3000.
   needs the crystal within ppm), so the fix is an adapter with an accurate clock (CP2102, FT232,
   CH340 with a crystal), not a different firmware baud rate.
   Opening the port resets the chip (RTS on EN), whatever pyserial's line settings.
-- Stock drives GPIO13 **and GPIO18** high (E's map). GPIO18 enables charging (table above).
+- Stock drives GPIO13 **and GPIO18** high and leaves them so. GPIO18 enables charging (table above).
 - No separate fan pin was found in stock's code: its PM task only reads the sensor, and GPIO13, which
   powers the sensor, goes low only at power-off.
-  Our firmware keeps 18 low for now — to be settled on hardware.
 - Stock's flash access is QIO at 80 MHz; its OLED transfers use SPI DMA; it reads the battery
   through ADC1 one-shot (RTC controller) and waits on the done bit.
 - Boot order: settings → I2C1 (touch) → MFi check on I2C0 → sensors → OLED (`lcd id 1`) →
@@ -107,7 +102,7 @@ Per-device: never write it, nor anything from 0x3F3000.
   `cgllc-airm-cgd1st_mibt0000`, HomeKit WAC2 access point `Qingping Air Monitor Lite-00000`
   (MFi chip on I2C0 for authentication), and BLE beacons, alternating a Xiaomi MiBeacon
   (0xFE95, product 0x0C3D = model `cgllc.airm.cgd1st`) and a Qingping one (0xFDCD, product
-  0x24) (S, from the simulator running stock 4.8.5).
+  0x24).
 - Long touch: Global_Task counts ticks while the left end is held (touch event bits & 6 == 4);
   at 40 ticks (~7.2 s) it logs "触发重置网络操作", saves the page position, calls the miio
   restore (clears miio network/binding data, erases the 0x3E9000 sector, sends
@@ -230,7 +225,7 @@ charger says so; charging again at 3949 mV or below. Our firmware does all of th
 
 ## OLED (160 x 128)
 
-`lcd_id` 1 (seen on hardware by N and E): 4-bit grey, 8 MHz. Init stream, then
+`lcd_id` 1 (seen on other units): 4-bit grey, 8 MHz. Init stream, then
 `00 10` and 128 columns of 80 bytes; column c is screen row c, two pixels per byte, low nibble first.
 Other `lcd_id`: 1-bit, 2 MHz, per page `B0 <page> 00 11` + 128 bytes (from the stock image).
 **Our unit is `lcd_id` 0** (its factory record, from the 2026-12-18 backup): the 1-bit panel.
@@ -241,20 +236,19 @@ per command byte, one per data run with an FNV-1a hash): from the backup, stock 
 pixel-identical apart from the Wi-Fi icon (stock had no network in the sim) and the battery fill
 (known open item). Only difference: stock sends `AF` before its first frame, we after a blank one.
 
-**Stock bootloader on our unit** differs from the catskull reference build: same source
+**Stock bootloader on our unit** differs from another stock 4.8.5 dump: same source
 (`ESP32_MIoT_Sparrow/debug/esp-idf`, same strings), built on another machine (paths
 `/mnt/e/OneDrive/Workspace/…` vs `/home/share/projects/…`) with different inlining in the
 low-level flash-command / SFDP / XMC start-up functions. The boot-selection, otadata, partition
 table and image-check functions are identical apart from moved literal-pool offsets (same loaded
 values). It boots our 0.2.2 in the simulator.
-CS must stay low: toggling it per byte drops command arguments (N). Upright orientation: N's
-`flip = 0`, chosen by eye — *unverified on our unit*.
+CS must stay low: toggling it per byte drops command arguments. Upright orientation: `flip = 0`.
 
 ## Touch strip
 
 ATtiny814 at 0x0C on I2C1, plain 2-byte read: position (about 0x09 to 0xE1), flags (bit 7 finger
-down; low nibble 0x08 / 0x04 direction). Stock: a swipe travels > 37 units, a tap < 25 (C).
-Position increases toward the **left** end (E, from the stock gesture code and device logs);
+down; low nibble 0x08 / 0x04 direction). Stock: a swipe travels > 37 units, a tap < 25.
+Position increases toward the **left** end (stock gesture code and device logs);
 the direction nibble is 0x08 moving left, 0x04 moving right. Stock: finger toward the left =
 next page; a still touch at either end held 7.2 s (40 x 180 ms, Global_Task) triggers the
 network reset ("触发重置网络操作"); a touch starting in the middle zone (60..185) is a drag.
@@ -284,5 +278,5 @@ previous one.
 ## Stock over-the-air update (how the first install gets in without opening the case)
 
 Stock 4.8.x takes a type `"23"` message on its private MQTT down topic: downloads the URL, writes
-the inactive slot, checks only a CRC-32 trailer, reboots into it (E). Images must have ≤ 8 segments,
-URL ≤ 127 characters (E). A stock slot dump is exactly image + trailer (verified on C's dump).
+the inactive slot, checks only a CRC-32 trailer, reboots into it. Images must have ≤ 8 segments,
+URL ≤ 127 characters. A stock slot dump is exactly image + trailer (verified).

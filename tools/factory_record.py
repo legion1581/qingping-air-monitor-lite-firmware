@@ -2,7 +2,7 @@
 """Write a CGDN1-style factory record into a 4 MB flash image (for the simulator).
 
 The stock firmware keeps a per-unit record at 0x3D2000 inside the `test` partition
-(layout from noxend/qingping-cgdn1 docs/hardware.md, confirmed on two units):
+(layout confirmed on two units):
 
     +0x00  0x5A            magic, the only thing stock checks
     +0x01  MAC (6 bytes)

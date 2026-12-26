@@ -72,5 +72,7 @@ Needs Linux with Docker and Node 18+. [How it works](docs/emulator.md)
 - [noxend](https://github.com/noxend) published hardware notes that this project builds on, and a fix for the
   memory chip that standard ESP-IDF refuses to start with, in
   [qingping-cgdn1](https://github.com/noxend/qingping-cgdn1), another firmware for the same device.
+- [catskull](https://github.com/catskull) published a pinout and a dump of the original firmware, in
+  [qingping-co2-research](https://github.com/catskull/qingping-co2-research).
 
 [MIT licence](LICENSE), third-party parts in [NOTICE.md](NOTICE.md). Not affiliated with Qingping or Apple.
