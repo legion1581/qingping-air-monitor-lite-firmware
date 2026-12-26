@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define PIN_POWER_LATCH 23  // must be high or the unit switches off on battery
-#define PIN_RAIL_A 13       // peripheral rail; powers the PM sensor
+#define PIN_RAIL_A 13       // powers the PM sensor and its fan (low stops both)
 #define PIN_CHARGE_EN 18    // high = the battery charges on USB (board.c)
 #define PIN_BUTTON 36       // back button, low while pressed
 #define PIN_USB 34          // low while USB power is present

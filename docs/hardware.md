@@ -51,7 +51,7 @@ Per-device: never write it, nor anything from 0x3F3000.
 | GPIO | Function |
 |---|---|
 | 23 | power latch, high at boot or the unit switches off on battery |
-| 13 | peripheral rail, powers the PM sensor |
+| 13 | power for the PM sensor and its fan: low stops both (tested on our unit). The status light and the other sensors are not on it. The PM sensor answers again ~1 s after power returns and reads 0 for ~40 s |
 | 18 | **charge enable**: high = the battery charges on USB, low = it does not (switched both ways on our unit). Stock raises it at start and never lowers it. The PM sensor's fan runs either way |
 | 36 | back button, low while pressed |
 | 34 | USB present, low |
@@ -88,8 +88,8 @@ Per-device: never write it, nor anything from 0x3F3000.
   CH340 with a crystal), not a different firmware baud rate.
   Opening the port resets the chip (RTS on EN), whatever pyserial's line settings.
 - Stock drives GPIO13 **and GPIO18** high and leaves them so. GPIO18 enables charging (table above).
-- No separate fan pin was found in stock's code: its PM task only reads the sensor, and GPIO13, which
-  powers the sensor, goes low only at power-off.
+- Stock never pauses the fan: its PM task only reads the sensor, and GPIO13, which powers the sensor
+  and its fan, goes low only at power-off.
 - Stock's flash access is QIO at 80 MHz; its OLED transfers use SPI DMA; it reads the battery
   through ADC1 one-shot (RTC controller) and waits on the done bit.
 - Boot order: settings → I2C1 (touch) → MFi check on I2C0 → sensors → OLED (`lcd id 1`) →
