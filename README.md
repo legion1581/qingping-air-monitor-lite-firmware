@@ -1,8 +1,8 @@
-# Open firmware for the Qingping Air Monitor Lite (CGDN1)
+# Custom firmware for the Qingping Air Monitor Lite (CGDN1)
 
-![Air Monitor Lite (CGDN1) open firmware](assets/hero.png)
+![Air Monitor Lite (CGDN1) custom firmware](assets/hero.png)
 
-[![Latest release](https://img.shields.io/github/v/release/legion1581/qingping-cgdn1?style=flat-square&label=release&color=2ea44f)](https://github.com/legion1581/qingping-cgdn1/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/legion1581/qingping-air-monitor-lite-firmware?style=flat-square&label=release&color=2ea44f)](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases/latest)
 [![ESP32-WROVER-B](https://img.shields.io/badge/ESP32--WROVER--B-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/hardware.md)
 [![ESP-IDF 5.5.7](https://img.shields.io/badge/ESP--IDF-5.5.7-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/build.md)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue?style=flat-square)](LICENSE)
@@ -35,11 +35,12 @@ no account, no app.
 |---|---|
 | The original firmware | [Install over Wi-Fi](docs/install.md), without opening the case (needs a Linux PC) |
 | This firmware already | On its web page: **Status → Software Update** |
-| No device | [Try it in the emulator](#full-emulator) on your PC |
+| A change to test | [Run it in the emulator](#full-emulator) before it goes on the device |
 
 ## Full emulator
 
-No device? Run the real firmware on your PC, with the whole board around it.
+**Test everything before you flash it.** A bad build can mean opening the case to recover the device, and
+that is hard to do. The emulator runs the same firmware code on your PC, with the whole board around it.
 
 ![The emulator: touch strip, room controls, battery, button and a live boot log](assets/emulator.gif)
 

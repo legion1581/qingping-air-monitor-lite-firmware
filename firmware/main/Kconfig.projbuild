@@ -61,7 +61,7 @@ config CGDN1_BT_PVHCI
 
 config CGDN1_UPDATE_REPO
     string "GitHub repository the device takes firmware updates from"
-    default "legion1581/qingping-cgdn1"
+    default "legion1581/qingping-air-monitor-lite-firmware"
     help
         The device checks this repository's latest release (once a day, or on request) and
         offers its cgdn1-VERSION.bin asset as an update. The repository must be public.

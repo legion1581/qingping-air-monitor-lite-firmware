@@ -10,7 +10,7 @@ backup of the flash, then optionally a trial run that hands back to stock by its
    setup.
 2. **Trial run** (optional, below): checks the firmware on your hardware and returns to stock.
 3. **Install**: push `cgdn1-<version>.ota.bin` from a
-   [release](https://github.com/legion1581/qingping-cgdn1/releases) the same way as the trial
+   [release](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases) the same way as the trial
    (`tools/sim_mqtt_ota.py --image cgdn1-<version>.ota.bin ...`). Restart stock right before the
    push: a stock that has been up for a long time can stall its download at 99 %.
 
@@ -26,7 +26,7 @@ day). Or from a PC: `python3 tools/ota_push.py airmonitor-xxxx.local cgdn1-<vers
 
 ## Which file
 
-From the [releases](https://github.com/legion1581/qingping-cgdn1/releases):
+From the [releases](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases):
 
 | File | For |
 |---|---|
