@@ -51,7 +51,7 @@ static int theme(int which, FILE *f, const saver_data_t *d) {
           memcpy(dst + GFX_STRIDE - ob, b + y * GFX_STRIDE, ob);
         }
       } else {
-        tiles_data_t td = {.temp_f = d->temp_f};
+        tiles_data_t td = {.temp_f = d->temp_f, .solid = true};
         for (int m = 0; m < METRIC_COUNT; m++) td.text[m] = d->text[m];
         gfx_bind(fb);
         gfx_clear();

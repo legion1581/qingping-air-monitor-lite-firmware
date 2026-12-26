@@ -37,6 +37,7 @@ bool board_button_pressed(void);
 // Battery voltage (mV, ADC1 channel 3 = GPIO39 behind a 1:2 divider), one fresh reading.
 int board_battery_mv(void);
 
+void board_pm_power(bool on);  // the PM sensor and its fan (GPIO13)
 void board_led(uint8_t r, uint8_t g, uint8_t b);  // 0..255 each
 // The light goes round the colour wheel at brightness level (0..255; 0 = off), driven by a
 // hardware timer interrupt in IRAM so it stays smooth while flash writes stall the CPU. Runs

@@ -166,13 +166,14 @@ void tiles_draw(const tiles_data_t *d, int sel, int dir, float u) {
   bool moving = u > 0.0f && u < 1.0f;
   if (!moving) {  // the grid lines only at rest: while moving, the cards alone make the layout
     int l1 = (int)lroundf(G.row1) - 1, l2 = (int)lroundf(G.row2) - 1;
-    // dotted, one pixel in three: a row lit across the whole width comes out dim and patchy
-    // on this panel (the more pixels a row lights, the less current each gets)
-    for (int x = 3; x < GFX_W - 2; x += 3) {
+    // On a dim panel dotted, one pixel in three: a row lit across the whole width gets less
+    // current per pixel, and at low contrast comes out faint and patchy.
+    int step = d->solid ? 1 : 3;
+    for (int x = d->solid ? 0 : 3; x < (d->solid ? GFX_W : GFX_W - 2); x += step) {
       gfx_pixel(x, l1, LEVEL);
       gfx_pixel(x, l2, LEVEL);
     }
-    for (int y = l1 + 3; y < GFX_H; y += 3) gfx_pixel(79, y, LEVEL);  // dotted too, to match
+    for (int y = l1 + step; y < GFX_H; y += step) gfx_pixel(79, y, LEVEL);
   }
   // Stacking while moving, bottom to top: the tile leaving the big slot, then the small tiles
   // each above the one whose slot it takes (a deck of cards going round), and the tile growing

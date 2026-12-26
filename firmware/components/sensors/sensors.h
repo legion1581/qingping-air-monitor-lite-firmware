@@ -34,7 +34,7 @@ void sensors_save_state(void);
 
 // SCD40 maintenance, run by the sensor task (they stop and restart the periodic measurement).
 // Battery saving (power component): SCD40 low-power periodic measurement (every 30 s instead
-// of 5 s).
+// of 5 s) and one PM reading every 5 min, with the PM sensor and its fan off in between.
 void sensors_set_low_power(bool on);
 
 void sensors_set_asc(bool on);                    // automatic self-calibration (persisted in the SCD40)

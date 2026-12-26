@@ -62,6 +62,7 @@ static const char *TAG = "ui";
 #define BODY_Y 21  // rows from here down move on a page change; the header stays (stock: rows 39-124; the tiles start at 22)
 #define MENU_MS 30000          // the menu closes after this long without a touch
 #define SB_HIDE_MS 30000       // the status bar hides after this long without a touch
+#define GRID_SOLID_MIN 90      // tiles: solid grid lines from this contrast up, dotted below
 #define NIGHT_DIM 8            // night mode: screen contrast and the light at an eighth
 #define NIGHT_SHOW_MS 30000    // night mode "screen off": a touch shows it this long
 #define ROTATE_PAUSE_MS 60000  // auto-rotate waits this long after a touch
@@ -445,7 +446,7 @@ static void draw_header(int p, const sensors_t *d) {
 // Renders page p into fb; `header` false for the screensaver.
 static void draw_tiles(const sensors_t *d, int dir, float u) {
   char text[METRIC_COUNT][16];
-  tiles_data_t td = {.temp_f = settings()->temp_f, .full = s_full};
+  tiles_data_t td = {.temp_f = settings()->temp_f, .full = s_full, .solid = s_contrast >= GRID_SOLID_MIN};
   for (int m = 0; m < METRIC_COUNT; m++) {
     value_text(m, d, text[m], sizeof text[m]);
     td.text[m] = text[m];
@@ -1098,8 +1099,10 @@ void ui_run(QueueHandle_t touch_q) {
       oled_set_clock_mhz(mhz);
     }
     if (want != s_contrast) {
+      bool lines = (want >= GRID_SOLID_MIN) != (s_contrast >= GRID_SOLID_MIN);
       s_contrast = want;
       oled_set_contrast(s_contrast);
+      if (lines) refresh();  // the tiles' grid lines change style
     }
     if (s_night && c->night_mode == 1 && s_display_on && now - s_last_input > NIGHT_SHOW_MS) {
       set_display(false);

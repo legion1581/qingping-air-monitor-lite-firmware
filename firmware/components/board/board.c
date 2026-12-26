@@ -183,6 +183,10 @@ int board_battery_mv(void) {
   return mv * 2;  // 1:2 divider
 }
 
+void board_pm_power(bool on) {
+  gpio_set_level(PIN_RAIL_A, on);
+}
+
 static void led_lock(bool lit) {
   if (s_led_lock && lit != s_led_locked) {
     s_led_locked = lit;
