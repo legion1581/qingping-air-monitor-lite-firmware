@@ -96,15 +96,24 @@ static void bot(void) {
 }
 static int score(void) { return W->score; }
 #else  // Sky Hop
+// SKY_GAP: least ms between two taps (the strip and a finger manage about 400); SKY_LAG: ms from
+// seeing it to touching.
 static double aim = 0;
+static int64_t t_go;
 static void bot(void) {
+  static int gap = -1, lag;
+  if (gap < 0) gap = getenv("SKY_GAP") ? atoi(getenv("SKY_GAP")) : 0, lag = getenv("SKY_LAG") ? atoi(getenv("SKY_LAG")) : 0;
   if (t_down) { if (T - down_since > 60000) release(); return; }
+  if (t_go) { if (T >= t_go) press(), t_go = 0; return; }
+  if (T - down_since < gap * 1000LL) return;
+  double ahead = lag / 1000.0;
   double target = 66, bx = 1e9;
   for (int i = 0; i < MAX_TOWERS; i++) {
     tower_t *t = &W->towers[i];
     if (t->on && t->x + CAP_W > DRONE_X && t->x < bx) bx = t->x, target = t->gap_y + t->gap_h / 2.0;
   }
-  if (W->vy > -20 && W->y + 3.5 > target + 7 + aim) press(), aim = jit() * 80;
+  double vy = W->vy + GRAVITY * ahead, y = W->y + W->vy * ahead + GRAVITY * ahead * ahead / 2;
+  if (vy > -20 && y + 3.5 > target + 7 + aim) t_go = T + lag * 1000LL + (int64_t)(jit() * 1e6), aim = jit() * 80;
 }
 static int score(void) { return W->score; }
 #endif

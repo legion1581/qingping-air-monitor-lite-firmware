@@ -39,7 +39,7 @@
 | Robo Run | touch: jump, hold: higher, again in the air: jets | crates, pits and drones; coin chains; S = shield |
 | Bounce Ball | slide the paddle | nine walls, bricks that take two hits; W wide, M more balls, S slow, F fire, + a spare ball |
 | Highway | slide to a lane | coins mark the way; close calls pay; N = nitro, S = shield; blinking cars change lanes |
-| Sky Hop | touch: lift | the middle of a gap pays; coins; S = shield; medals at 20, 60 and 120 |
+| Sky Hop | tap: lift; hold: glide | the middle of a gap pays; coins; S = shield; medals at 20, 60 and 120 |
 | Star Guard | slide the ship, it fires by itself | rocks break into smaller ones |
 
 Hold the middle to leave a game when no round is on. `firmware/test/games/build.sh OUT` builds bots that

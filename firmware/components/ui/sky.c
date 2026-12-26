@@ -1,5 +1,5 @@
 // Sky Hop (games.h): a little drone flies past towers with a gap in each; a finger landing
-// anywhere gives it a lift. A tower passed scores one, a coin one more, and flying through the
+// anywhere gives it a lift, and left there it glides. A tower passed scores one, a coin one more, and flying through the
 // middle of a gap pays extra, more for every one in a row. S is a shield that takes one hit. The
 // gaps narrow, the towers come faster and later some gaps drift up and down; night falls and
 // lifts. A medal waits at 20, 60 and 120 points. Consecutive gaps never move more than a lift can
@@ -17,6 +17,7 @@
 #include "gamefx.h"
 #include "games.h"
 #include "gfx.h"
+#include "touch.h"
 
 static const char *TAG = "sky";
 
@@ -25,16 +26,20 @@ static const char *TAG = "sky";
 #define DRONE_X 34
 #define DRONE_W 11
 #define DRONE_H 7
-#define GRAVITY 560.0f    // px/s2
-#define LIFT_V -146.0f    // px/s straight after a lift: it rises ~19 px
-#define SPEED0 52.0f
-#define SPEED_MAX 82.0f
+// Slow enough for the touch strip: a finger manages a tap every 400 ms or so on it, and one every
+// 730 ms keeps the drone level.
+#define GRAVITY 300.0f    // px/s2
+#define LIFT_V -110.0f    // px/s straight after a lift: it rises ~20 px
+#define FALL_MAX 125.0f   // px/s, the fastest fall
+#define GLIDE_MAX 28.0f   // ... with the finger left on the strip
+#define SPEED0 42.0f
+#define SPEED_MAX 66.0f
 #define TOWER_W 14
 #define CAP_W 18
 #define CAP_H 4
-#define SPACING 74        // px between towers
-#define GAP0 46           // the first gaps, narrowing to GAP_MIN
-#define GAP_MIN 36
+#define SPACING 80        // px between towers
+#define GAP0 58           // the first gaps, narrowing to GAP_MIN
+#define GAP_MIN 42
 #define MAX_SHIFT 38      // most a gap moves from one tower to the next
 #define DRIFT 6           // px a drifting gap moves either way
 #define DRIFT_FROM 14     // towers before any drift
@@ -191,7 +196,7 @@ static void draw(state_t st, bool new_best, int64_t now, int frame) {
     game_card(TOP, 28);
     game_card(74, 48);
     gfx_text(&font_medium, GFX_W / 2, 20, "Sky Hop", 15, GFX_CENTER);
-    gfx_text(&font_small, GFX_W / 2, 74, "touch to lift", 15, GFX_CENTER);
+    gfx_text(&font_small, GFX_W / 2, 74, "tap to lift, hold to glide", 15, GFX_CENTER);
     gfx_text(&font_small, GFX_W / 2, 85, "the middle of a gap pays", 15, GFX_CENTER);
     snprintf(s, sizeof s, "best %d", s_best);
     gfx_text(&font_small, GFX_W / 2, 98, s, 15, GFX_CENTER);
@@ -237,7 +242,7 @@ static void add_tower(float x) {
   tower_t *t = NULL;
   for (int i = 0; i < MAX_TOWERS && !t; i++) if (!W->towers[i].on) t = &W->towers[i];
   if (!t) return;
-  int gap_h = GAP0 - W->passed / 3;
+  int gap_h = GAP0 - W->passed / 4;
   if (gap_h < GAP_MIN) gap_h = GAP_MIN;
   bool drift = W->passed >= DRIFT_FROM && esp_random() % 100 < 35;
   int room = 8 + (drift ? DRIFT : 0), shift = MAX_SHIFT - (W->passed >= DRIFT_FROM ? DRIFT : 0);
@@ -259,7 +264,7 @@ static bool step(void) {
   int64_t now = W->in.now;
   float dt = W->in.dt;
   if (W->in.press) lift();
-  W->speed = fminf(SPEED_MAX, SPEED0 + W->passed * 1.2f);
+  W->speed = fminf(SPEED_MAX, SPEED0 + W->passed * 0.8f);
   float rightmost = -1000;
   for (int i = 0; i < MAX_TOWERS; i++) {
     tower_t *t = &W->towers[i];
@@ -270,7 +275,9 @@ static bool step(void) {
     else if (t->x > rightmost) rightmost = t->x;
   }
   if (rightmost < GFX_W - SPACING) add_tower(rightmost < 0 ? GFX_W + 10 : rightmost + SPACING);
-  W->vy += GRAVITY * dt;
+  W->vy = fminf(FALL_MAX, W->vy + GRAVITY * dt);
+  bool glide = touch_down() && now - W->t_lift > 250000;
+  if (glide && W->vy > GLIDE_MAX) W->vy = GLIDE_MAX;
   W->y += W->vy * dt;
   if (W->y < TOP) W->y = TOP, W->vy = 0;
   bool floor = W->y + DRONE_H >= GROUND, hit = floor;
