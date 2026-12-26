@@ -66,8 +66,11 @@ Needs Linux with Docker and Node 18+. [How it works](docs/emulator.md)
 
 ## Credits
 
-Installing without opening the case is possible thanks to [nemethhh](https://github.com/nemethhh), who
-published the MQTT "type-23" push method in [esphome-qingping-cgdn1](https://github.com/nemethhh/esphome-qingping-cgdn1),
-an ESPHome firmware for the same device.
+- [nemethhh](https://github.com/nemethhh) published the MQTT "type-23" push method, which makes it possible to
+  install without opening the case, in [esphome-qingping-cgdn1](https://github.com/nemethhh/esphome-qingping-cgdn1),
+  an ESPHome firmware for the same device.
+- [noxend](https://github.com/noxend) published hardware notes that this project builds on, and a fix for the
+  memory chip that standard ESP-IDF refuses to start with, in
+  [qingping-cgdn1](https://github.com/noxend/qingping-cgdn1), another firmware for the same device.
 
 [MIT licence](LICENSE), third-party parts in [NOTICE.md](NOTICE.md). Not affiliated with Qingping or Apple.
