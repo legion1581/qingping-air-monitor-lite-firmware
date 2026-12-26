@@ -244,6 +244,7 @@ static void read_battery(void) {
     }
   }
   bool usb = board_usb_present();
+  board_rail_b_update(usb, settings()->gpio18_low);
   bool chg_pin = board_charging();  // charger STAT low (only while on USB)
   if (have && usb != was_usb) {
     since_plug = 0;

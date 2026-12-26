@@ -56,7 +56,7 @@ Per-device: never write it, nor anything from 0x3F3000.
 |---|---|---|
 | 23 | power latch, high at boot or the unit switches off on battery | N, E |
 | 13 | peripheral rail, powers the PM sensor | N, E |
-| 18 | high stops the PM sensor fan (N, on hardware); E drives it high as a rail | N, E |
+| 18 | **charge enable**: high = the battery charges on USB, low = it does not (switched both ways on our unit). Stock raises it at start and never lowers it. N reports that high stops the PM sensor fan; on our unit the fan runs either way | N, E, own test |
 | 36 | back button, low while pressed | N, E, C |
 | 34 | USB present, low | E, C |
 | 35 | charging, low on USB | N, E |
@@ -91,7 +91,9 @@ Per-device: never write it, nor anything from 0x3F3000.
   needs the crystal within ppm), so the fix is an adapter with an accurate clock (CP2102, FT232,
   CH340 with a crystal), not a different firmware baud rate.
   Opening the port resets the chip (RTS on EN), whatever pyserial's line settings.
-- Stock drives GPIO13 **and GPIO18** high (E's map); N reports 18 high stops the PM fan.
+- Stock drives GPIO13 **and GPIO18** high (E's map). GPIO18 enables charging (table above).
+- No separate fan pin was found in stock's code: its PM task only reads the sensor, and GPIO13, which
+  powers the sensor, goes low only at power-off.
   Our firmware keeps 18 low for now — to be settled on hardware.
 - Stock's flash access is QIO at 80 MHz; its OLED transfers use SPI DMA; it reads the battery
   through ADC1 one-shot (RTC controller) and waits on the done bit.

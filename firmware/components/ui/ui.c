@@ -1087,6 +1087,11 @@ void ui_run(QueueHandle_t touch_q) {
       refresh();  // the light
     }
     uint8_t want = s_night && c->night_mode == 0 ? (uint8_t)(c->contrast / NIGHT_DIM ? c->contrast / NIGHT_DIM : 1) : c->contrast;
+    static bool ser;  // hidden setting serial_log
+    if (c->serial_log != ser) {
+      ser = c->serial_log;
+      board_serial_console(ser);
+    }
     static uint8_t mhz;  // panel SPI clock (hidden setting oled_mhz, 0 = default)
     if (c->oled_mhz != mhz) {
       mhz = c->oled_mhz;

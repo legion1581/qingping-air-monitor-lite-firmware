@@ -673,6 +673,8 @@ static esp_err_t config_get(httpd_req_t *req) {
   cJSON_AddBoolToObject(j, "clock_page", c->clock_page);
   cJSON_AddNumberToObject(j, "tile_big", c->tile_big);
   cJSON_AddNumberToObject(j, "oled_mhz", c->oled_mhz);
+  cJSON_AddBoolToObject(j, "serial_log", c->serial_log);
+  cJSON_AddBoolToObject(j, "gpio18_low", c->gpio18_low);
   cJSON_AddBoolToObject(j, "clock_24h", c->clock_24h);
   cJSON_AddBoolToObject(j, "rotate_on", c->rotate_on);
   cJSON_AddNumberToObject(j, "rotate_s", c->rotate_s);
@@ -820,6 +822,8 @@ static esp_err_t config_post(httpd_req_t *req) {
   NUM("tile_big", tile_big, 0, 4, uint8_t);
   NUM("oled_mhz", oled_mhz, 0, 10, uint8_t);
   BOOL("clock_24h", clock_24h);
+  BOOL("serial_log", serial_log);
+  BOOL("gpio18_low", gpio18_low);
   BOOL("rotate_on", rotate_on);
   NUM("rotate_s", rotate_s, 3, 3600, uint16_t);
   bool bt_changed = false;

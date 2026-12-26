@@ -182,6 +182,7 @@ esp_err_t settings_init(void) {
     if (nvs_get_u16(h, "co2a_ppm", &u16) == ESP_OK) s_cfg.co2_alert_ppm = u16;
     get_bool(h, "clk_page", &s_cfg.clock_page);
     get_u8(h, "oled_mhz", &s_cfg.oled_mhz);
+    get_bool(h, "ser_log", &s_cfg.serial_log);
     get_u8(h, "tile_big", &s_cfg.tile_big);
     if (s_cfg.tile_big > 4) s_cfg.tile_big = 2;
     if (s_cfg.saver_style == 2) s_cfg.saver_style = 0;  // Overview went in 0.2.37
@@ -266,6 +267,7 @@ esp_err_t settings_save(void) {
   nvs_set_u16(h, "co2a_ppm", s_cfg.co2_alert_ppm);
   nvs_set_u8(h, "clk_page", s_cfg.clock_page);
   nvs_set_u8(h, "oled_mhz", s_cfg.oled_mhz);
+  nvs_set_u8(h, "ser_log", s_cfg.serial_log);
   nvs_set_u8(h, "tile_big", s_cfg.tile_big);
   nvs_set_u8(h, "clk_24", s_cfg.clock_24h);
   nvs_set_u8(h, "rot_on", s_cfg.rotate_on);

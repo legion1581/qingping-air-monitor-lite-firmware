@@ -63,6 +63,8 @@ typedef struct {
   bool clock_page;          // an extra page with the time and date
   uint8_t tile_big;         // the reading in the big tile of the tiles page (metric_t, CO2)
   uint8_t oled_mhz;         // panel SPI clock, MHz (0 = default; not on the page, for testing)
+  bool serial_log;          // log on the serial pads too (not on the page, for a bench)
+  bool gpio18_low;          // hold GPIO18 low on USB (not on the page, not saved: a test)
   bool clock_24h;
   bool rotate_on;           // turn the pages by themselves
   uint16_t rotate_s;        // every this long; paused for a minute after a touch

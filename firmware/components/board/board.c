@@ -57,19 +57,23 @@ static void __attribute__((constructor)) board_latch_early(void) {
   REG_WRITE(GPIO_ENABLE_W1TS_REG, 1u << PIN_POWER_LATCH);
 }
 
-// Console back on UART0 (GPIO1 TX / GPIO3 RX). The stock bootloader (Qingping's IDF 4.0.3)
-// logs on UART1 with TX routed to GPIO0, switches ROM printing to UART1 and turns GPIO1/GPIO3
-// into plain GPIOs, so after it our UART0 log reaches no pin (docs/hardware.md). Undo all three:
-// our log, the ROM's prints and panic output then come out on the usual UART0 pads. A no-op
-// under our own bootloader (and in the simulator, which has no pin mux).
-static void __attribute__((constructor)) board_console_pins(void) {
-  esp_rom_output_set_as_console(0);
-  PIN_FUNC_SELECT(PERIPHS_IO_MUX_U0TXD_U, FUNC_U0TXD_U0TXD);
-  PIN_FUNC_SELECT(PERIPHS_IO_MUX_U0RXD_U, FUNC_U0RXD_U0RXD);
-  PIN_INPUT_ENABLE(PERIPHS_IO_MUX_U0RXD_U);
-  // GPIO0 (BOOT strap pad) no longer driven by UART1 TX.
-  esp_rom_gpio_connect_out_signal(0, SIG_GPIO_OUT_IDX, false, false);
-  REG_WRITE(GPIO_ENABLE_W1TC_REG, 1u << 0);
+// The serial pads (GPIO1 TX, GPIO3 RX, GPIO0). The stock bootloader leaves GPIO1 and GPIO3 as
+// plain, undriven GPIOs and logs on GPIO0 (docs/hardware.md), and stock never touches them. So do
+// we (0.2.8 to 0.3.16 drove them for our UART0 log). The log is on the web page instead
+// (/api/log). For a bench with the pads wired, the hidden setting serial_log drives them.
+void board_serial_console(bool on) {
+  esp_rom_output_set_as_console(on ? 0 : 1);
+  PIN_FUNC_SELECT(PERIPHS_IO_MUX_U0TXD_U, on ? FUNC_U0TXD_U0TXD : FUNC_U0TXD_GPIO1);
+  PIN_FUNC_SELECT(PERIPHS_IO_MUX_U0RXD_U, on ? FUNC_U0RXD_U0RXD : FUNC_U0RXD_GPIO3);
+  if (on) {
+    PIN_INPUT_ENABLE(PERIPHS_IO_MUX_U0RXD_U);
+    // GPIO0 (BOOT strap pad) no longer driven by UART1 TX.
+    esp_rom_gpio_connect_out_signal(0, SIG_GPIO_OUT_IDX, false, false);
+    REG_WRITE(GPIO_ENABLE_W1TC_REG, 1u << 0);
+  } else {
+    REG_WRITE(GPIO_ENABLE_W1TC_REG, (1u << 1) | (1u << 3));
+  }
+  ESP_LOGW(TAG, "serial console on GPIO1/GPIO3: %s", on ? "on" : "off");
 }
 
 static void read_factory_record(void) {
@@ -127,7 +131,7 @@ void board_init(void) {
   gpio_config(&out);
   gpio_set_level(PIN_POWER_LATCH, 1);
   gpio_set_level(PIN_RAIL_A, 1);
-  gpio_set_level(PIN_RAIL_B, 0);
+  gpio_set_level(PIN_RAIL_B, 1);
 
   gpio_config_t in = {
       .pin_bit_mask = (1ULL << PIN_BUTTON) | (1ULL << PIN_USB) | (1ULL << PIN_CHARGE),
@@ -176,8 +180,24 @@ int board_battery_mv(void) {
   return mv * 2;  // 1:2 divider
 }
 
+// GPIO18 enables charging: on a unit, charging stopped and started with it each time it was
+// switched. Stock sets it high in its battery init (0x400f19a4) and never lowers it; 0.2.8 to 0.3.16
+// held it low, so the battery did not charge. The PM sensor's fan runs either way on that unit, so
+// lowering it on battery between PM samples probably saves nothing (to be removed).
+static bool s_pm_on = true;
+
+void board_rail_b_update(bool usb, bool low) {
+  static int was = -1;
+  int level = usb ? !low : !s_pm_on;
+  if (level != was) {
+    was = level;
+    ESP_LOGI(TAG, "GPIO18 %s", level ? "high" : "low");
+    gpio_set_level(PIN_RAIL_B, level);
+  }
+}
+
 void board_pm_power(bool on) {
-  gpio_set_level(PIN_RAIL_B, on ? 0 : 1);  // fan runs with RAIL_B low
+  s_pm_on = on;  // applied by the next board_rail_b_update()
 }
 
 static void led_lock(bool lit) {
