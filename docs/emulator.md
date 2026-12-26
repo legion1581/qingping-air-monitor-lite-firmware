@@ -76,7 +76,7 @@ no patches**: APP_MQTT subscribes, takes type-23 from `tools/sim_mqtt_ota.py`, d
 attached). On a fresh boot the OTA write buffer is in internal RAM and `arch_flash_write` accepts
 it; the `data from DROM` warning only appears under internal-heap fragmentation after long sim
 uptime, where it is a transient retry rather than a failure. `tools/sim_ota_writefix.gdb` remains
-only as a fragmentation fallback — it is not needed on a real device (see HANDOVER.md and
+only as a fragmentation fallback — it is not needed on a real device (see
 `docs/hardware.md` "BLE provisioning"). The reader-side path is also rehearsed independently by
 `tools/dev.sh dumptest` (above).
 

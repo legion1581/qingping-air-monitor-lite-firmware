@@ -1,8 +1,8 @@
 NOTE (corrected 2026-12-17): this script is NOT the intended path and is NOT needed on a real
 device. Unmodified stock completes the type-23 OTA by itself from a fresh, bound boot: the broker
 config persists in the `test` partition store (survives the reboot), and on a fresh boot the OTA
-buffer is in internal RAM so arch_flash_write accepts it. See HANDOVER.md "The OTA completes on
-unmodified stock". Keep this script only as a fragmentation fallback — to force an OTA out of a
+buffer is in internal RAM so arch_flash_write accepts it.
+Keep this script only as a fragmentation fallback — to force an OTA out of a
 stale/long-running sim state without restarting.
 
 sim_ota_writefix.gdb — run INSTEAD of sim_airmx_seed.gdb when you also want stock's type-23 OTA
