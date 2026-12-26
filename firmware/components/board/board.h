@@ -8,7 +8,7 @@
 
 #define PIN_POWER_LATCH 23  // must be high or the unit switches off on battery
 #define PIN_RAIL_A 13       // peripheral rail; powers the PM sensor
-#define PIN_RAIL_B 18       // charge enable: high = the battery charges on USB (board.c)
+#define PIN_CHARGE_EN 18    // high = the battery charges on USB (board.c)
 #define PIN_BUTTON 36       // back button, low while pressed
 #define PIN_USB 34          // low while USB power is present
 #define PIN_CHARGE 35       // low while charging (on USB)
@@ -38,10 +38,6 @@ bool board_button_pressed(void);
 // Battery voltage (mV, ADC1 channel 3 = GPIO39 behind a 1:2 divider), one fresh reading.
 int board_battery_mv(void);
 
-void board_pm_power(bool on);
-// Once a second: GPIO18 high on USB (as stock), on battery by board_pm_power(). `low` holds it low
-// on USB too (hidden setting gpio18_low, to compare on a unit).
-void board_rail_b_update(bool usb, bool low);
 void board_led(uint8_t r, uint8_t g, uint8_t b);  // 0..255 each
 // The light goes round the colour wheel at brightness level (0..255; 0 = off), driven by a
 // hardware timer interrupt in IRAM so it stays smooth while flash writes stall the CPU. Runs

@@ -36,7 +36,6 @@ typedef struct {
   bool battery_saver;       // Wi-Fi deep modem sleep (as stock), CO2 every 30 s, PM sampled
   bool cpu_saver;           // experimental: CPU 80 MHz when idle + automatic light sleep while
                             // the status light is off (not verifiable in the simulator)
-  uint16_t pm_interval_s;   // with the saver: PM sensor sampled every this long (fan 30 s), 0 = always on
   uint16_t power_off_s;     // switch off after this long idle (stock 1800), 0 = never
   // MQTT (components/mq): readings for Home Assistant and others
   bool mqtt_on;
@@ -64,7 +63,6 @@ typedef struct {
   uint8_t tile_big;         // the reading in the big tile of the tiles page (metric_t, CO2)
   uint8_t oled_mhz;         // panel SPI clock, MHz (0 = default; not on the page, for testing)
   bool serial_log;          // log on the serial pads too (not on the page, for a bench)
-  bool gpio18_low;          // hold GPIO18 low on USB (not on the page, not saved: a test)
   bool clock_24h;
   bool rotate_on;           // turn the pages by themselves
   uint16_t rotate_s;        // every this long; paused for a minute after a touch

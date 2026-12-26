@@ -45,7 +45,6 @@ static void defaults(settings_t *c) {
   c->mqtt_interval_s = 30;
   c->battery_saver = true;
   c->cpu_saver = false;  // experimental until tried on the real unit
-  c->pm_interval_s = 300;
   c->power_off_s = 1800;   // stock: power off after 30 min idle on battery
   c->night_from = 22 * 60;
   c->night_to = 7 * 60;
@@ -160,9 +159,6 @@ esp_err_t settings_init(void) {
     get_bool(h, "hk_mfi", &s_cfg.hk_mfi);
     get_bool(h, "bsaver", &s_cfg.battery_saver);
     get_bool(h, "cpusaver", &s_cfg.cpu_saver);
-    if (nvs_get_u16(h, "pm_itvl", &u16) == ESP_OK) {
-      s_cfg.pm_interval_s = u16;
-    }
     if (nvs_get_u16(h, "poweroff_s", &u16) == ESP_OK) {
       s_cfg.power_off_s = u16;
     }
@@ -250,7 +246,6 @@ esp_err_t settings_save(void) {
   nvs_set_u8(h, "hk_mfi", s_cfg.hk_mfi);
   nvs_set_u8(h, "bsaver", s_cfg.battery_saver);
   nvs_set_u8(h, "cpusaver", s_cfg.cpu_saver);
-  nvs_set_u16(h, "pm_itvl", s_cfg.pm_interval_s);
   nvs_set_u8(h, "wx_on", s_cfg.weather_on);
   nvs_set_i32(h, "wx_lat", (int32_t)lroundf(s_cfg.wx_lat * 1e5f));
   nvs_set_i32(h, "wx_lon", (int32_t)lroundf(s_cfg.wx_lon * 1e5f));

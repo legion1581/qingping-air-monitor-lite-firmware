@@ -1,7 +1,7 @@
 // Battery saving. Stock only puts Wi-Fi into modem sleep and switches itself off after
 // 30 min idle; it never slows or sleeps the CPU. Here, on battery with the saver on:
 //   - Wi-Fi maximum modem sleep (as stock): the radio wakes for DTIM beacons only;
-//   - sensors in low-power mode (SCD40 every 30 s, PM fan sampled; sensors_set_low_power);
+//   - sensors in low-power mode (SCD40 every 30 s; sensors_set_low_power);
 //   - only with settings.cpu_saver (experimental): CPU frequency scaling 240 -> 80 MHz idle
 //     and automatic light sleep between tasks, blocked while the status light is lit (its PWM
 //     stops in light sleep; see board_led). Off by default: the simulator cannot check it (its

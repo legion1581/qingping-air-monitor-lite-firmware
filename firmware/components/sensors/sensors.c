@@ -33,8 +33,6 @@ static volatile bool s_req_asc;
 static volatile bool s_low_power;  // wanted by the power component
 static bool s_lp_active;           // what the sensors are running now
 
-#define PM_SAMPLE_S 30  // PMSA003 needs ~30 s of fan for a settled reading
-
 void sensors_set_low_power(bool on) {
   s_low_power = on;
 }
@@ -244,7 +242,6 @@ static void read_battery(void) {
     }
   }
   bool usb = board_usb_present();
-  board_rail_b_update(usb, settings()->gpio18_low);
   bool chg_pin = board_charging();  // charger STAT low (only while on USB)
   if (have && usb != was_usb) {
     since_plug = 0;
@@ -367,9 +364,6 @@ static void sensors_task(void *arg) {
   scd_cmd(0x21B1);  // start periodic measurement (one reading every 5 s)
   int tick = 0;
   int64_t last_s = -1;
-  int pm_on_s = 0;     // seconds the PM fan has run in the current sample (low power)
-  int pm_off_s = 0;    // seconds since the PM fan was stopped (low power)
-  bool pm_fan = true;  // board_init leaves the fan running
   for (;;) {
     if (s_req) {
       run_request();
@@ -380,36 +374,12 @@ static void sensors_task(void *arg) {
       scd_cmd(0x3F86);
       vTaskDelay(pdMS_TO_TICKS(500));
       scd_cmd(s_lp_active ? 0x21AC : 0x21B1);
-      pm_on_s = pm_off_s = 0;
-      if (!pm_fan) {
-        board_pm_power(true);
-        pm_fan = true;
-      }
-      ESP_LOGI(TAG, "%s", s_lp_active ? "low power: co2 every 30 s, pm sampled" : "full rate");
+      ESP_LOGI(TAG, "%s", s_lp_active ? "low power: co2 every 30 s" : "full rate");
     }
     read_scd40();
-    uint16_t itvl = settings()->pm_interval_s;
-    bool pm_cycle = s_lp_active && itvl > PM_SAMPLE_S;
     if (tick % 2 == 0) {
       read_sht4x();
-      if (!pm_cycle) {
-        read_pms();
-      }
-    }
-    if (pm_cycle) {
-      if (pm_fan && ++pm_on_s >= PM_SAMPLE_S) {
-        read_pms();  // settled: keep this reading until the next sample
-        board_pm_power(false);
-        pm_fan = false;
-        pm_off_s = 0;
-      } else if (!pm_fan && ++pm_off_s >= itvl - PM_SAMPLE_S) {
-        board_pm_power(true);
-        pm_fan = true;
-        pm_on_s = 0;
-      }
-    } else if (!pm_fan) {
-      board_pm_power(true);
-      pm_fan = true;
+      read_pms();
     }
     read_battery();
     // stock's model counts seconds: catch up if this loop took longer (calibration requests)

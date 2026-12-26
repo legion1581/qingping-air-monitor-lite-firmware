@@ -655,7 +655,6 @@ static esp_err_t config_get(httpd_req_t *req) {
   cJSON_AddBoolToObject(j, "hk_mfi", c->hk_mfi);
   cJSON_AddBoolToObject(j, "battery_saver", c->battery_saver);
   cJSON_AddBoolToObject(j, "cpu_saver", c->cpu_saver);
-  cJSON_AddNumberToObject(j, "pm_interval_s", c->pm_interval_s);
   cJSON_AddBoolToObject(j, "weather_on", c->weather_on);
   cJSON_AddNumberToObject(j, "weather_lat", c->wx_lat);
   cJSON_AddNumberToObject(j, "weather_lon", c->wx_lon);
@@ -674,7 +673,6 @@ static esp_err_t config_get(httpd_req_t *req) {
   cJSON_AddNumberToObject(j, "tile_big", c->tile_big);
   cJSON_AddNumberToObject(j, "oled_mhz", c->oled_mhz);
   cJSON_AddBoolToObject(j, "serial_log", c->serial_log);
-  cJSON_AddBoolToObject(j, "gpio18_low", c->gpio18_low);
   cJSON_AddBoolToObject(j, "clock_24h", c->clock_24h);
   cJSON_AddBoolToObject(j, "rotate_on", c->rotate_on);
   cJSON_AddNumberToObject(j, "rotate_s", c->rotate_s);
@@ -798,7 +796,6 @@ static esp_err_t config_post(httpd_req_t *req) {
   NUM("display_off_s", display_off_s, 0, 65535, uint16_t);
   BOOL("battery_saver", battery_saver);
   BOOL("cpu_saver", cpu_saver);
-  NUM("pm_interval_s", pm_interval_s, 0, 65535, uint16_t);
   NUM("power_off_s", power_off_s, 0, 65535, uint16_t);
   bool wx_changed = cJSON_GetObjectItem(j, "weather_on") || cJSON_GetObjectItem(j, "weather_lat") ||
                     cJSON_GetObjectItem(j, "weather_lon") || cJSON_GetObjectItem(j, "weather_place");
@@ -823,7 +820,6 @@ static esp_err_t config_post(httpd_req_t *req) {
   NUM("oled_mhz", oled_mhz, 0, 10, uint8_t);
   BOOL("clock_24h", clock_24h);
   BOOL("serial_log", serial_log);
-  BOOL("gpio18_low", gpio18_low);
   BOOL("rotate_on", rotate_on);
   NUM("rotate_s", rotate_s, 3, 3600, uint16_t);
   bool bt_changed = false;

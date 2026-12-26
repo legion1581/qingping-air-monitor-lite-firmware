@@ -125,13 +125,16 @@ static void led_init(void) {
 
 void board_init(void) {
   gpio_config_t out = {
-      .pin_bit_mask = (1ULL << PIN_POWER_LATCH) | (1ULL << PIN_RAIL_A) | (1ULL << PIN_RAIL_B),
+      .pin_bit_mask = (1ULL << PIN_POWER_LATCH) | (1ULL << PIN_RAIL_A) | (1ULL << PIN_CHARGE_EN),
       .mode = GPIO_MODE_OUTPUT,
   };
   gpio_config(&out);
   gpio_set_level(PIN_POWER_LATCH, 1);
   gpio_set_level(PIN_RAIL_A, 1);
-  gpio_set_level(PIN_RAIL_B, 1);
+  // GPIO18 enables charging: on a unit, charging stopped and started with it each time it was
+  // switched. High for good, as stock does (0x400f19a4); 0.2.8 to 0.3.16 held it low, so the
+  // battery did not charge. The PM sensor's fan runs either way.
+  gpio_set_level(PIN_CHARGE_EN, 1);
 
   gpio_config_t in = {
       .pin_bit_mask = (1ULL << PIN_BUTTON) | (1ULL << PIN_USB) | (1ULL << PIN_CHARGE),
@@ -178,26 +181,6 @@ int board_battery_mv(void) {
     mv = raw * 2963 / 4095 + 142;  // nominal 12 dB curve
   }
   return mv * 2;  // 1:2 divider
-}
-
-// GPIO18 enables charging: on a unit, charging stopped and started with it each time it was
-// switched. Stock sets it high in its battery init (0x400f19a4) and never lowers it; 0.2.8 to 0.3.16
-// held it low, so the battery did not charge. The PM sensor's fan runs either way on that unit, so
-// lowering it on battery between PM samples probably saves nothing (to be removed).
-static bool s_pm_on = true;
-
-void board_rail_b_update(bool usb, bool low) {
-  static int was = -1;
-  int level = usb ? !low : !s_pm_on;
-  if (level != was) {
-    was = level;
-    ESP_LOGI(TAG, "GPIO18 %s", level ? "high" : "low");
-    gpio_set_level(PIN_RAIL_B, level);
-  }
-}
-
-void board_pm_power(bool on) {
-  s_pm_on = on;  // applied by the next board_rail_b_update()
 }
 
 static void led_lock(bool lit) {
