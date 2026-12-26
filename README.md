@@ -7,11 +7,11 @@
 [![ESP-IDF 5.5.7](https://img.shields.io/badge/ESP--IDF-5.5.7-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/build.md)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue?style=flat-square)](LICENSE)
 <br>
-[![Apple HomeKit](https://img.shields.io/badge/Apple-HomeKit-F89821?style=flat-square&logo=homekit&logoColor=white)](docs/firmware.md#homekit)
-[![Home Assistant](https://img.shields.io/badge/Home-Assistant-18BCF2?style=flat-square&logo=homeassistant&logoColor=white)](docs/firmware.md#home-assistant)
-[![MQTT discovery](https://img.shields.io/badge/MQTT-discovery-660066?style=flat-square&logo=mqtt&logoColor=white)](docs/firmware.md#home-assistant)
-[![Bluetooth proxy](https://img.shields.io/badge/Bluetooth-proxy-0082FC?style=flat-square&logo=bluetooth&logoColor=white)](docs/firmware.md#home-assistant)
-[![No cloud](https://img.shields.io/badge/cloud-not_needed-555?style=flat-square)](docs/firmware.md)
+[![Apple HomeKit](https://img.shields.io/badge/Apple_HomeKit-F89821?style=flat-square&logo=apple&logoColor=white)](docs/firmware.md#homekit)
+[![Home Assistant](https://img.shields.io/badge/Home_Assistant-18BCF2?style=flat-square&logo=homeassistant&logoColor=white)](docs/firmware.md#home-assistant)
+[![MQTT](https://img.shields.io/badge/MQTT-660066?style=flat-square&logo=mqtt&logoColor=white)](docs/firmware.md#home-assistant)
+[![Bluetooth proxy](https://img.shields.io/badge/Bluetooth_proxy-0082FC?style=flat-square&logo=bluetooth&logoColor=white)](docs/firmware.md#home-assistant)
+[![No cloud](https://img.shields.io/badge/No_cloud-555?style=flat-square)](docs/firmware.md)
 
 Replaces the original firmware of the air monitor. Everything runs on your own network: no cloud,
 no account, no app.
