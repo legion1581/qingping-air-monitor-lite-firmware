@@ -95,6 +95,32 @@ static void bot(void) {
   point((best + 0.5) / LANES);
 }
 static int score(void) { return W->score; }
+#elif GAME == 5  // Bubble Pop: tries every aim, takes the one that pops or gathers most
+static int64_t t_next; static double best_u;
+static double worth(double u) {
+  shot_t s = aimed((u * 2 - 1) * ANGLE_MAX); int r, c;
+  while (!fly(&s, 1)) {}
+  if (!place(&s, &r, &c)) return -99;
+  if (W->gun == BOMB) return -r;
+  uint8_t keep[ROWS][COLS]; memcpy(keep, W->cell, sizeof keep);
+  W->cell[r][c] = W->gun; bool seen[ROWS][COLS] = {0}, held[ROWS][COLS] = {0}; int n = flood(r, c, true, seen), left = 0, was = 0;
+  if (n >= 3) {
+    for (int i = 0; i < ROWS; i++) for (int j = 0; j < COLS; j++) { was += W->cell[i][j] != 0; if (seen[i][j]) W->cell[i][j] = 0; }
+    for (int j = 0; j < cols(0); j++) if (W->cell[0][j] && !held[0][j]) left += flood(0, j, false, held);
+  }
+  memcpy(W->cell, keep, sizeof keep);
+  return n >= 3 ? 20 + was - left : 4 * n - 2 * r;
+}
+static void bot(void) {
+  if (g_state != 1) return;
+  for (int r = 0; r < ROWS; r++) for (int c = cols(r); c < COLS; c++) if (W->cell[r][c]) printf("BAD CELL\n"), exit(1);
+  if (t_down) { if (T - down_since > 300000) release(), t_next = T + 400000; return; }
+  if (T < t_next) return;
+  double bv = -1e9;
+  for (int i = 4; i <= 212; i++) { double v = worth(i / 216.0) + (esp_random() % 100) / 200.0; if (v > bv) bv = v, best_u = i / 216.0; }
+  point(best_u + jit() * 0.4);
+}
+static int score(void) { return W->score; }
 #else  // Sky Hop
 // SKY_GAP: least ms between two taps (the strip and a finger manage about 400); SKY_LAG: ms from
 // seeing it to touching.

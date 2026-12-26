@@ -36,3 +36,8 @@ int game_sky_best(void);
 // rocks drift down and break into smaller ones when shot. Three ships; the best is kept.
 void game_star(QueueHandle_t touch_q, uint8_t *fb, void (*show)(const uint8_t *fb));
 int game_star_best(void);
+
+// Bubble Pop: slide to aim, lift the finger to shoot; three of a kind pop and what hung on them
+// falls. New rows push in after a few misses; a big drop earns a bomb.
+void game_bubble(QueueHandle_t touch_q, uint8_t *fb, void (*show)(const uint8_t *fb));
+int game_bubble_best(void);
