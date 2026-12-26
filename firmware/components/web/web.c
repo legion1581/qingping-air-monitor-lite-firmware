@@ -185,6 +185,7 @@ static esp_err_t state_get(httpd_req_t *req) {
   cJSON_AddBoolToObject(p, "usb", d.usb);
   cJSON_AddStringToObject(p, "power_mode", power_mode_name());
   cJSON_AddBoolToObject(p, "charging", d.charging);
+  cJSON_AddBoolToObject(p, "not_charging", d.not_charging);
 
   net_status_t n;
   net_status(&n);

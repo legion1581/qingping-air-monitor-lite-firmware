@@ -133,6 +133,7 @@ static void publish_state(void) {
   if (d.battery_mv) {
     cJSON_AddNumberToObject(j, "battery", d.battery_pct);
     cJSON_AddBoolToObject(j, "charging", d.charging);
+    cJSON_AddBoolToObject(j, "not_charging", d.not_charging);
     cJSON_AddBoolToObject(j, "usb", d.usb);
   }
   net_status_t ns;

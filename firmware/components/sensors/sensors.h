@@ -19,6 +19,7 @@ typedef struct {
   int battery_mv;            // 0 until the first reading
   uint8_t battery_pct;
   bool usb, charging;
+  bool not_charging;         // on USB for a minute with the charger idle and the battery not full
 } sensors_t;
 
 void sensors_start(void);

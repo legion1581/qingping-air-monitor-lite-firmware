@@ -142,6 +142,38 @@ static void fix_page(void) {
   if (page_index(s_page) < 0) s_page = first_page();
 }
 
+// The page left on the screen by hand is kept over a restart ("page" in NVS): written once it
+// has stayed PAGE_SAVE_MS, not on every turn, and before a switch-off or restart. The Settings
+// page and pages turned by themselves are not kept.
+#define PAGE_SAVE_MS 5000
+static int s_keep = -1, s_kept = -1;  // to be kept; in flash
+static int64_t s_keep_ms;
+
+static void page_load(void) {
+  char v[4];
+  if (settings_get_str("page", v, sizeof v) == ESP_OK && v[0] >= '0' && v[0] <= '9') {
+    int p = atoi(v);
+    if (p != PAGE_SETTINGS && page_index(p) >= 0) s_page = p;  // else: switched off meanwhile
+  }
+  s_keep = s_kept = s_page;
+  ESP_LOGI(TAG, "starting on page %d", s_page);
+}
+
+static void page_keep(void) {  // after a touch
+  if (s_page == PAGE_SETTINGS || s_page == s_keep) return;
+  s_keep = s_page;
+  s_keep_ms = esp_timer_get_time() / 1000;
+}
+
+static void page_save(bool now) {
+  if (s_keep == s_kept || (!now && esp_timer_get_time() / 1000 - s_keep_ms < PAGE_SAVE_MS)) return;
+  char v[4];
+  snprintf(v, sizeof v, "%d", s_keep);
+  esp_err_t err = settings_set_str("page", v);
+  ESP_LOGI(TAG, "page %d kept (%s)", s_keep, esp_err_to_name(err));
+  s_kept = s_keep;  // also on an error: no retry every loop
+}
+
 // The metric the light and the screensaver follow on page p (the others: the big tile's).
 static metric_t page_metric(int p) {
   return p < METRIC_COUNT ? (metric_t)p : tile_big();
@@ -399,7 +431,7 @@ static bool header_shown(void) {
 
 static void draw_header(int p, const sensors_t *d) {
   int n = n_pages();
-  stockui_header_t h = {.wifi = wifi_icon(), .bt = bt_icon(), .usb = d->usb, .battery = d->battery_mv ? d->battery_pct : 100,
+  stockui_header_t h = {.wifi = wifi_icon(), .bt = bt_icon(), .usb = d->usb && !d->not_charging, .battery = d->battery_mv ? d->battery_pct : 100,
                         .page = page_index(p), .pages = n > 1 ? n : 0};  // one page: no dots
   stockui_header(&h);
   int s = (int)lroundf(BODY_Y * s_full);  // sliding up and off with the full screen
@@ -753,6 +785,7 @@ static void restart_now(void) {
   gfx_clear();
   gfx_text(&font_medium, GFX_W / 2, 52, "Restarting", 15, GFX_CENTER);
   show(s_page_a);
+  page_save(true);
   sensors_save_state();
   vTaskDelay(pdMS_TO_TICKS(400));
   esp_restart();
@@ -902,6 +935,7 @@ static void handle_touch(const touch_event_t *e) {
     default:
       break;
   }
+  page_keep();
 }
 
 // Battery: "Goodbye", then drop the power latch (the unit goes dark once the button is up).
@@ -912,6 +946,7 @@ static void power_off(const char *why) {
   gfx_clear();
   gfx_text(&font_medium, GFX_W / 2, 52, "Goodbye", 15, GFX_CENTER);
   show(s_page_a);
+  page_save(true);
   sensors_save_state();  // stock saves its temperature model here too
   vTaskDelay(pdMS_TO_TICKS(600));
   oled_set_on(false);
@@ -1021,6 +1056,7 @@ void ui_run(QueueHandle_t touch_q) {
   s_contrast = settings()->contrast;
   oled_set_contrast(s_contrast);
   s_last_input = now_ms();
+  page_load();
   refresh();
 
   int64_t last_refresh = now_ms(), last_saver = now_ms(), last_blink = now_ms();
@@ -1036,6 +1072,7 @@ void ui_run(QueueHandle_t touch_q) {
       continue;  // stock: the update screen ignores the strip and the button
     }
     poll_button();
+    page_save(false);
     int64_t now = now_ms();
     const settings_t *c = settings();
     // night mode: dim (an eighth of the contrast) or switch the screen off when idle

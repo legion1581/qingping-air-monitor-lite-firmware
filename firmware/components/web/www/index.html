@@ -462,8 +462,8 @@ function statusBar(s){
       `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10.5V2M2.5 5.5 6 2l3.5 3.5"/></svg>` +
       (f.update.installing ? `Installing${f.update.progress >= 0 ? " " + f.update.progress + "%" : "…"}` : `Update<span class="lt"> ${esc(f.update.latest)}</span>`) + `</a>`] : []),
   ].join("");
-  $("sbbat").title = `${p.usb ? (p.charging ? "Charging" : "On USB, charged") : "On battery"} · ${(p.battery_mv/1000).toFixed(2)} V`;
-  $("sbbat").innerHTML = `${p.battery_pct}%${batteryIcon(p.battery_pct, p.usb, p.charging)}`;
+  $("sbbat").title = `${p.usb ? (p.charging ? "Charging" : p.not_charging ? "On USB, not charging" : "On USB") : "On battery"} · ${(p.battery_mv/1000).toFixed(2)} V`;
+  $("sbbat").innerHTML = `${p.battery_pct}%${batteryIcon(p.battery_pct, p.usb && !p.not_charging, p.charging)}`;
   $("sbair").innerHTML = METRICS.map(([key, label]) => { const r = reading(s, key);
     return `<span class="chip" data-h="${key}" role="button" title="${label}${r.lvl ? " · " + esc(r.lvl) : ""} · tap for history"><span class="dot" style="background:${r.col}"></span>` +
            `${SHORT[key] ? `<span class="k">${SHORT[key]}</span>` : ""}${r.v}${r.v !== "—" && (key === "temp" || key === "rh") ? r.unit : ""}</span>`; }).join("");
@@ -634,7 +634,7 @@ async function refresh(){
     ["ESP-IDF", esc(f.idf)],
     ["Serial number", esc(f.serial || "—")],
     ["Uptime", dur(f.uptime_s)],
-    ["Battery", `${p.battery_pct}% · ${(p.battery_mv/1000).toFixed(2)} V${p.usb ? (p.charging ? " · charging" : " · on USB") : ""}`],
+    ["Battery", `${p.battery_pct}% · ${(p.battery_mv/1000).toFixed(2)} V${p.usb ? (p.charging ? " · charging" : p.not_charging ? " · not charging" : " · on USB") : ""}`],
     ["Power mode", esc(p.power_mode || "—")],
     ["MQTT", !mq.on ? "Off" : mq.connected ? "Connected" : "Not connected"],
     ["Bluetooth proxy", esc(btText)],

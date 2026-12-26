@@ -341,7 +341,7 @@ static void info_text(int id, char *out, size_t n) {
         if (!d.battery_mv) snprintf(out, n, "-");
         else snprintf(out, n, "%u%% %d.%02dV", d.battery_pct, d.battery_mv / 1000, d.battery_mv % 1000 / 10);
       } else {
-        snprintf(out, n, d.usb ? (d.charging ? "USB, charging" : "USB") : "battery");
+        snprintf(out, n, d.usb ? (d.charging ? "USB, charging" : d.not_charging ? "USB, no charge" : "USB") : "battery");
       }
       return;
     case I_NAME: snprintf(out, n, "%s", c->name); return;

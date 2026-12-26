@@ -122,6 +122,7 @@ static void read_sht4x(void) {
 
 // Stock's charge state: 0 on battery, 1 charging, 2 charged on USB. Charged once the cell is
 // above 4050 mV or the charger says so; charging again only at 3949 mV or below.
+#define NOT_CHARGING_S 60  // the charger idle this long below full, on USB: "not charging"
 static int s_charge_state;
 static volatile bool s_display_on = true;
 
@@ -256,6 +257,28 @@ static void read_battery(void) {
   }
   was_usb = usb;
   int mv = n ? sum / n : 0;
+  // charge state with stock's hysteresis (the temperature model runs on it)
+  if (!usb) {
+    s_charge_state = 0;
+  } else if (mv > 4050 || !chg_pin) {
+    s_charge_state = 2;
+  } else if (s_charge_state == 0 || mv <= 3949) {
+    s_charge_state = 1;
+  }
+  // State 2 only says that the charger is idle. That is a full battery when the voltage is up
+  // there too; well below it, the battery is not being charged (cable, charger or battery).
+  static bool full;
+  static int idle_s;
+  if (s_charge_state != 2) {
+    full = false;
+  } else if (mv > 3949) {
+    full = true;
+  } else if (mv > 0 && mv < 3900) {
+    full = false;
+  }
+  bool idle_low = s_charge_state == 2 && !full && mv > 0;
+  idle_s = !idle_low ? 0 : idle_s < NOT_CHARGING_S ? idle_s + 1 : idle_s;
+  bool not_charging = idle_s >= NOT_CHARGING_S;
   int pct = shown < 0 ? 100 : shown;
   if (mv > 0) {
     int p;
@@ -265,7 +288,8 @@ static void read_battery(void) {
       p = min_pct;
     } else {
       p = mv > 4199 ? 100 : (mv <= 2900 ? 0 : batt_lookup(mv));
-      max_pct = p > max_pct ? p : max_pct;
+      // not charging: it may fall as well (2 % at a time, over the noise)
+      max_pct = p > max_pct || (not_charging && p < max_pct - 1) ? p : max_pct;
       p = max_pct;
     }
     int d = shown - p;
@@ -280,17 +304,9 @@ static void read_battery(void) {
     }
     pct = shown;
   }
-  // charge state with stock's hysteresis
-  if (!usb) {
-    s_charge_state = 0;
-  } else if (mv > 4050 || !chg_pin) {
-    s_charge_state = 2;
-  } else if (s_charge_state == 0 || mv <= 3949) {
-    s_charge_state = 1;
-  }
   // Charged on USB means full: the charger stops near 4.05 V, which the discharge curve reads as
   // ~95 %. Show 100 % then; after unplugging, the shown value walks down to the curve's.
-  if (usb && s_charge_state == 2 && mv > 0) {
+  if (full && mv > 0) {
     shown = pct = 100;
   }
   have = true;
@@ -302,6 +318,10 @@ static void read_battery(void) {
   }
   s_data.usb = usb;
   s_data.charging = s_charge_state == 1;
+  if (not_charging != s_data.not_charging) {
+    ESP_LOGW(TAG, "%s (%d mV)", not_charging ? "on USB but not charging" : "no longer \"not charging\"", mv);
+  }
+  s_data.not_charging = not_charging;
   xSemaphoreGive(s_lock);
 }
 

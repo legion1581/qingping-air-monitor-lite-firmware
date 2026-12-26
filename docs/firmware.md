@@ -26,7 +26,10 @@
   menu; CO₂ alert flashes it red; it cycles through the rainbow while an update installs.
 - Number fonts: Classic (outlined), Bold, Mono, Segment, Dots.
 - Screensavers: Bounce, Cycle, Stars, Still, Clock.
+- After a restart or power cut the screen opens on the page you left it on.
 - Pages can turn by themselves; night mode dims or switches off the screen and the light.
+- The bolt means USB power. If the battery stays low on USB with the charger idle, the bolt goes away and
+  the web page and the menu say it is not charging.
 - On battery the screen goes off after 10 minutes idle; hold the button 2 s to power off.
 
 ## Sensors
