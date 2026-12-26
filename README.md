@@ -35,7 +35,25 @@ no account, no app.
 |---|---|
 | The original firmware | [Install over Wi-Fi](docs/install.md), without opening the case (needs a Linux PC) |
 | This firmware already | On its web page: **Status → Software Update** |
-| No device | [Try it in the emulator](docs/emulator.md) on your PC |
+| No device | [Try it in the emulator](#full-emulator) on your PC |
+
+## Full emulator
+
+No device? Run the real firmware on your PC, with the whole board around it.
+
+![The emulator: touch strip, room controls, battery, button and a live boot log](assets/emulator.gif)
+
+- **Use it like the real thing**: screen, status light, touch strip and button
+- **Change the air**: sliders for CO₂, temperature, humidity, dust and battery
+- **Connected**: Wi-Fi, virtual Bluetooth, the web page and updates all work
+- **See inside**: live pin levels and the serial log
+- **Original firmware too**: version 4.8.5, from your own backup
+
+```sh
+tools/dev.sh qemu && tools/dev.sh fw && tools/dev.sh image && tools/dev.sh sim   # then open http://127.0.0.1:8080
+```
+
+Needs Linux with Docker and Node 18+. [How it works](docs/emulator.md)
 
 ## Learn more
 

@@ -15,6 +15,8 @@ sim/bridge (Node)  ──WebSocket──>  sim/web: screen, touch strip, button,
                                    room sliders, pin levels, serial console
 ```
 
+![The emulator page](../assets/emulator.gif)
+
 ## Quick start
 
 Needs Docker, Node 18+, rsync. Builds run in Docker on a local mirror of the tree
@@ -26,6 +28,9 @@ tools/dev.sh fw       # firmware build (espressif/idf:v5.5.7)
 tools/dev.sh image    # 4 MB flash image + factory record + eFuse image
 tools/dev.sh sim      # then open http://127.0.0.1:8080
 ```
+
+The firmware's own web page is at http://127.0.0.1:18080. For Bluetooth, run
+`tools/btvirt.sh start` before `sim` ("Bluetooth" below).
 
 In the page: drag along the touch strip (or ← / →), click its ends or middle to tap, hold `L`
 to hold the left end (stock: 7 s triggers its network reset); hold the back button (or space)
