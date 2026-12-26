@@ -1,11 +1,21 @@
-# What the firmware does
+# Features
 
 ## Screen and touch strip
 
-- Pages: PM2.5, PM10, CO₂, temperature, humidity; optional weather (Open-Meteo) and clock pages.
-- Drag along the strip and the page follows your finger; tap an end to turn the page.
-- Long press in the middle (or a tap on the Settings page): the settings menu, with About,
-  Network, HomeKit and Games (Robo Run, Bounce Ball, Highway, Sky Hop, Star Guard).
+- Pages: all five readings as tiles, then temperature, humidity, CO₂, PM2.5 and PM10, optional
+  weather (Open-Meteo) and clock pages, and Settings.
+
+| Touch | What it does |
+|---|---|
+| Drag along the strip | the page follows your finger |
+| Tap an end | next or previous page |
+| Tap the middle | tiles page: turns the tiles; Settings page: opens the menu |
+| Hold the middle | a reading's page: its last 24 hours or 7 days as a graph; elsewhere: the settings menu |
+
+- An arrow beside a reading shows when it is rising or falling.
+- The settings menu has the display, pages, status light, night mode, network, HomeKit, battery,
+  About, and five games: Robo Run, Bounce Ball, Highway, Sky Hop and Star Guard.
+- The status bar hides after 30 seconds, so the readings fill the screen.
 - Network → Join network: the networks around, strongest first. A secure one opens a keyboard
   on the strip: slide to a character (shown large), lift to type it; the cells at the ends switch
   the character set, delete, and join. Also "Set up with phone" (a QR code joins the setup access

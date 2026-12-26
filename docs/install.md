@@ -24,6 +24,16 @@ partition table: write the app image to a slot and point otadata at it.
 Once the firmware runs, Status → Software Update installs new releases (the device checks once a
 day). Or from a PC: `python3 tools/ota_push.py airmonitor-xxxx.local cgdn1-<version>.bin`.
 
+## Which file
+
+From the [releases](https://github.com/legion1581/qingping-cgdn1/releases):
+
+| File | For |
+|---|---|
+| `.ota.bin` | the first install, from stock |
+| `.bin` | the web page's Install from File, or `ota_push.py` |
+| `.bin.gz` | the same, a third smaller (units on 0.3.1 or later) |
+
 ## Backing up the device without opening it
 
 The CGDN1's UART is only reachable inside the glued case, and there is no built-in flash
