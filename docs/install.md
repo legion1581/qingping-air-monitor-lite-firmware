@@ -3,7 +3,8 @@
 ## From stock firmware, without opening the case
 
 The USB-C port is power only and the UART is inside the glued case, so the first install goes
-through stock's own network update (an MQTT "type-23" push). The same path first takes a full
+through stock's own network update (an MQTT "type-23" push, a method published by
+[nemethhh](https://github.com/nemethhh/esphome-qingping-cgdn1)). The same path first takes a full
 backup of the flash, then optionally a trial run that hands back to stock by itself.
 
 1. **Back up** the unit (below). Keep the backup private: it holds the unit's keys and HomeKit
