@@ -95,7 +95,7 @@ function drawLed({ r, g, b }) {
 // --------------------------------------------------------------------- pins
 
 const PINS = [
-  [23, "latch"], [13, "rail A"], [18, "rail B (fan stop)"],
+  [23, "latch"], [13, "PM sensor"], [18, "charge enable"],
   [2, "OLED DC"], [22, "OLED RST"], [15, "OLED CS"],
   [32, "touch INT"], [36, "button"], [34, "USB (low)"],
   [35, "charge (low)"], [25, "LED R"], [21, "LED G"], [19, "LED B"],
