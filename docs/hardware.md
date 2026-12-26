@@ -51,7 +51,7 @@ Per-device: never write it, nor anything from 0x3F3000.
 | GPIO | Function |
 |---|---|
 | 23 | power latch, high at boot or the unit switches off on battery |
-| 13 | power for the PM sensor and its fan: low stops both (tested on our unit). The status light and the other sensors are not on it. The PM sensor answers again ~1 s after power returns and reads 0 for ~40 s |
+| 13 | power for the PM sensor and its fan: low stops both (tested on our unit). The status light and the other sensors are not on it. The PM sensor answers again ~1 s after power returns and reads 0 for ~40 s. While it is low the SCD40 still answers but gives no new CO₂ readings (seen on our unit, on battery in its low-power mode), so keep it high |
 | 18 | **charge enable**: high = the battery charges on USB, low = it does not (switched both ways on our unit). Stock raises it at start and never lowers it. The PM sensor's fan runs either way |
 | 36 | back button, low while pressed |
 | 34 | USB present, low |

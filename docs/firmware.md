@@ -30,8 +30,6 @@
 - Pages can turn by themselves; night mode dims or switches off the screen and the light.
 - The bolt means USB power. If the battery stays low on USB with the charger idle, the bolt goes away and
   the web page and the menu say it is not charging.
-- Battery saver: on battery the dust sensor and its fan run for a minute every 5 minutes and are off in
-  between, so the dust readings change every 5 minutes. On USB they run all the time.
 - On battery the screen goes off after 10 minutes idle; hold the button 2 s to power off.
 
 ## Sensors

@@ -31,12 +31,6 @@ static bool s_raw_ok;  // an SHT4x reading has arrived
 static volatile int s_req;  // 0 none, 1 set ASC, 2 forced recalibration
 static volatile bool s_req_asc;
 static volatile bool s_low_power;  // wanted by the power component
-
-// Battery saver: the PM sensor and its fan are off between readings. After power returns the
-// sensor reports 0 for ~40 s (seen on a unit), so it is read only once it has run PM_WARM_S; until
-// then the last reading stays.
-#define PM_WARM_S 60
-#define PM_CYCLE_S 300  // one reading every this long
 static bool s_lp_active;           // what the sensors are running now
 
 void sensors_set_low_power(bool on) {
@@ -187,17 +181,17 @@ static void on_shutdown(void) {
   sensors_save_state();
 }
 
-static bool read_pms(void) {
+static void read_pms(void) {
   uint8_t f[32];
   if (i2c_master_receive(s_pms, f, sizeof(f), 50) != ESP_OK || f[0] != 0x42 || f[1] != 0x4D) {
-    return false;
+    return;
   }
   uint16_t sum = 0;
   for (int i = 0; i < 30; i++) {
     sum += f[i];
   }
   if (sum != (uint16_t)((f[30] << 8) | f[31])) {
-    return false;
+    return;
   }
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_data.pm1 = (uint16_t)((f[10] << 8) | f[11]);  // atmospheric values
@@ -208,41 +202,6 @@ static bool read_pms(void) {
   if (settings()->pm25_cal) pm_calibrate(&s_data.pm25, &s_data.pm10);
   s_data.pm_ok = true;
   xSemaphoreGive(s_lock);
-  return true;
-}
-
-// Once a second. Off battery saver the fan always runs and the sensor is read every 2 s.
-static void pm_tick(bool even) {
-  static bool off, warming;
-  static int64_t since;  // power on (or off) at, s; 0 = start-up
-  int64_t now = esp_timer_get_time() / 1000000, dt = now - since;
-  if (off) {
-    if (!s_lp_active || dt >= PM_CYCLE_S - PM_WARM_S) {
-      board_pm_power(true);
-      off = false;
-      warming = true;
-      since = now;
-      ESP_LOGI(TAG, "pm fan on");
-    }
-    return;
-  }
-  if (warming && dt < PM_WARM_S) {
-    return;
-  }
-  if (!s_lp_active) {
-    warming = false;
-    if (even) read_pms();
-    return;
-  }
-  if (dt < PM_WARM_S) {  // on battery soon after start-up: read as it comes, like on USB
-    if (even) read_pms();
-  } else if (read_pms() || dt >= PM_WARM_S + 10) {
-    board_pm_power(false);
-    off = true;
-    warming = false;
-    since = now;
-    ESP_LOGI(TAG, "pm fan off, pm2.5 %u pm10 %u", s_data.pm25, s_data.pm10);
-  }
 }
 
 // Stock's battery percentage (4.8.5): one table for 0..100 % in 1 % steps, 4200 mV down to
@@ -415,13 +374,13 @@ static void sensors_task(void *arg) {
       scd_cmd(0x3F86);
       vTaskDelay(pdMS_TO_TICKS(500));
       scd_cmd(s_lp_active ? 0x21AC : 0x21B1);
-      ESP_LOGI(TAG, "%s", s_lp_active ? "low power: co2 every 30 s, pm every 5 min" : "full rate");
+      ESP_LOGI(TAG, "%s", s_lp_active ? "low power: co2 every 30 s" : "full rate");
     }
     read_scd40();
     if (tick % 2 == 0) {
       read_sht4x();
+      read_pms();
     }
-    pm_tick(tick % 2 == 0);
     read_battery();
     // stock's model counts seconds: catch up if this loop took longer (calibration requests)
     int64_t now_s = esp_timer_get_time() / 1000000;

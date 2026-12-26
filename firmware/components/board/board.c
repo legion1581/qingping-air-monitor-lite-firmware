@@ -130,6 +130,8 @@ void board_init(void) {
   };
   gpio_config(&out);
   gpio_set_level(PIN_POWER_LATCH, 1);
+  // High for good, as stock: low stops the PM sensor and its fan, but on a unit the SCD40 gave no
+  // new CO2 readings then either (battery saver, low-power measurement).
   gpio_set_level(PIN_RAIL_A, 1);
   // GPIO18 enables charging: on a unit, charging stopped and started with it each time it was
   // switched. High for good, as stock does (0x400f19a4); 0.2.8 to 0.3.16 held it low, so the
@@ -181,10 +183,6 @@ int board_battery_mv(void) {
     mv = raw * 2963 / 4095 + 142;  // nominal 12 dB curve
   }
   return mv * 2;  // 1:2 divider
-}
-
-void board_pm_power(bool on) {
-  gpio_set_level(PIN_RAIL_A, on);
 }
 
 static void led_lock(bool lit) {

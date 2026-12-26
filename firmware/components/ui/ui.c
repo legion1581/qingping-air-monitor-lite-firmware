@@ -454,14 +454,13 @@ static void draw_tiles(const sensors_t *d, int dir, float u) {
   tiles_draw(&td, tile_big(), dir, u);
 }
 
-// The trend arrow at the bottom right of a reading's page (7 x 9): up rising, down falling.
+// The trend arrow at the bottom right of a reading's page (13 x 17, solid so that it shows on the
+// panel): up rising, down falling.
 static void trend_arrow(int dir, int x, int y) {
   if (!dir) return;
-  int tip = dir > 0 ? y : y + 8, s = dir > 0 ? 1 : -1;
-  gfx_fill(x + 3, y, 1, 9, 15);  // shaft
-  for (int i = 1; i <= 3; i++) {  // head
-    gfx_pixel(x + 3 - i, tip + s * i, 15);
-    gfx_pixel(x + 3 + i, tip + s * i, 15);
+  for (int i = 0; i < 17; i++) {
+    int half = i < 7 ? i : 1;  // the head from its tip, then a 3 px shaft
+    gfx_fill(x + 6 - half, dir > 0 ? y + i : y + 16 - i, 2 * half + 1, 1, 15);
   }
 }
 
@@ -506,7 +505,7 @@ static void render(int p, uint8_t *fb, bool header, int dx, int dy) {
   value_text(p, &d, v, sizeof(v));
   stockui_set_font(settings()->digit_font);
   stockui_value(p, v, dx, dy);
-  trend_arrow(trend_dir(p), GFX_W - 12 + dx, 112 + dy);
+  trend_arrow(trend_dir(p), GFX_W - 16 + dx, 109 + dy);
 }
 
 static void show(const uint8_t *fb) {
