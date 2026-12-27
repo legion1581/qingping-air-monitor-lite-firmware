@@ -2,7 +2,7 @@
 
 No need to open the case. The easy way is your browser:
 
-[![Install from your browser](https://img.shields.io/badge/Install_from_your_browser-0A6CFF?style=for-the-badge&logo=googlechrome&logoColor=white)](https://qingping-aqm-lite.robolegion.com/)
+<a href="https://qingping-aqm-lite.robolegion.com/"><img src="../assets/install-button.svg" width="330" alt="Install from your browser"></a>
 
 The page checks your monitor, saves a backup, and installs the latest release. There is also a way with a Linux PC:
 

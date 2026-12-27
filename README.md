@@ -24,7 +24,7 @@ no account, no app.
 
 ## 🚀 Install from your browser
 
-[![Install from your browser](https://img.shields.io/badge/Install_from_your_browser-0A6CFF?style=for-the-badge&logo=googlechrome&logoColor=white)](https://qingping-aqm-lite.robolegion.com/)
+<a href="https://qingping-aqm-lite.robolegion.com/"><img src="assets/install-button.svg" width="330" alt="Install from your browser"></a>
 
 **No tools, no command line, no opening the case.** Open the page in Chrome or Edge and follow five steps:
 
