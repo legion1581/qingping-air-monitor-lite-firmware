@@ -73,7 +73,11 @@ async function command(ch, type, data) {
 }
 async function provision(device, s) {
   say("Connecting over Bluetooth…");
-  const gatt = await device.gatt.connect();
+  let gatt;
+  for (let n = 1; !gatt; n++) {   // the first attempt often fails: try again before giving up
+    try { gatt = await device.gatt.connect(); }
+    catch (e) { log("connection attempt " + n + ": " + e.message); if (n >= 6) throw e; await sleep(1000 * n); }
+  }
   try {
     const svc = await gatt.getPrimaryService(SERVICE);
     const wifi = await svc.getCharacteristic(0x000d), ctl = await svc.getCharacteristic(0x0001);
