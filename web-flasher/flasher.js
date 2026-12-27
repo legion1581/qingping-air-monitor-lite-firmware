@@ -144,12 +144,15 @@ function written() {
   say("The monitor is starting the backup tool…");
 }
 // ---- the backup tool
+// it restarts into the original firmware, which then does the install
+const INSTALL_NEXT = '{"type":"backup","cmd":"done","next":"install"}';
 function onBackup(m) {
   const s = session;
   if (s.phase === "install") {   // it missed our "done"
-    if (!s.tries) s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
+    if (!s.tries) s.mqtt.publish(s.down, INSTALL_NEXT);
     return;
   }
+  if (m.bye) return finish("Cancelled on the monitor. Nothing was installed, and it returns to the original firmware. To try again, wait a minute and press Send again.", "bad", true);
   if (!/^http:\/\/\d+\.\d+\.\d+\.\d+\/[0-9a-f]{16}\/$/.test(m.url)) return;
   if (!s.tool) { s.phase = "backup"; s.checking = Date.now(); s.board = false; s.got = 0; bar(100); }
   s.tool = Date.now();
@@ -227,8 +230,8 @@ function next() {
   const s = session;
   $("next").disabled = true; $("files").hidden = true; $("s5").append($("prog")); bar(0);
   Object.assign(s, { phase: "install", tries: 0, fails: 0, percent: undefined, moved: 0, seen: 0, start: Date.now(), hinted: true });
-  s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
-  say("The monitor is returning to the original firmware…");
+  s.mqtt.publish(s.down, INSTALL_NEXT);
+  say("The monitor restarts for the install…");
 }
 function finish(text, cls, again) {
   session.finished = true; clearInterval(session.timer); say(text, cls);
@@ -263,7 +266,7 @@ function watch() {
   if (gap > 5000) for (const k of ["tool", "start", "seen", "moved", "last"]) if (s[k]) s[k] += gap;
   if (s.phase === "backup") {
     if (s.tool ? now - s.tool > 60000 : now - s.start > 180000)
-      finish("The backup tool doesn't answer. Restart the monitor: it returns to the original firmware. Wait until it is on Wi-Fi, then press Send again.", "bad", true);
+      finish("The backup tool doesn't answer. Hold the touch strip for 7 seconds: the monitor returns to the original firmware. It also does that by itself after 15 minutes. Wait until it is on Wi-Fi, then press Send again.", "bad", true);
     return;
   }
   if (!s.seen && now - s.start > 300000)

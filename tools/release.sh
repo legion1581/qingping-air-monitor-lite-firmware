@@ -11,6 +11,7 @@
 #
 # Assets: cgdn1-<version>.bin (what units download; also for the web page's file upload) and
 # cgdn1-<version>.ota.bin (with stock's CRC-32 trailer, for the first install from stock).
+# backup-tool-<version>.ota.bin: the web installer's check and backup tool; the site takes it with the firmware.
 # The version is firmware/CMakeLists.txt's PROJECT_VER; the tag must not exist yet.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +30,7 @@ if [ "${DRY_RUN:-0}" != 1 ] && gh release view "$TAG" -R "$REPO" >/dev/null 2>&1
 fi
 
 RELEASE=1 "$ROOT/tools/dev.sh" fw
+"$ROOT/tools/dev.sh" backuptool
 BIN="$CACHE/cgdn1-release.bin"
 OTA="$CACHE/cgdn1-release.ota.bin"
 SDK="$CACHE/fw-release-build/sdkconfig"
@@ -52,10 +54,11 @@ OUT="$CACHE/release/$TAG"
 rm -rf "$OUT" && mkdir -p "$OUT"
 cp "$BIN" "$OUT/cgdn1-$VER.bin"
 cp "$OTA" "$OUT/cgdn1-$VER.ota.bin"
+cp "$CACHE/backup-tool.ota.bin" "$OUT/backup-tool-$VER.ota.bin"
 # The same image gzipped: units since 0.3.1 download this one (about a third smaller)
 # and unpack it while writing the slot; older ones take the plain .bin.
 gzip -9nc "$BIN" > "$OUT/cgdn1-$VER.bin.gz"
-(cd "$OUT" && sha256sum cgdn1-*.bin cgdn1-*.bin.gz > SHA256SUMS)
+(cd "$OUT" && sha256sum cgdn1-*.bin cgdn1-*.bin.gz backup-tool-*.ota.bin > SHA256SUMS)
 cat "$OUT/SHA256SUMS"
 ls -l "$OUT"
 
@@ -63,5 +66,6 @@ if [ "${DRY_RUN:-0}" = 1 ]; then
   echo "dry run: not published ($OUT)"; exit 0
 fi
 gh release create "$TAG" -R "$REPO" --target main --title "$VER" --notes-file "$NOTES" \
-  "$OUT/cgdn1-$VER.bin" "$OUT/cgdn1-$VER.bin.gz" "$OUT/cgdn1-$VER.ota.bin" "$OUT/SHA256SUMS"
+  "$OUT/cgdn1-$VER.bin" "$OUT/cgdn1-$VER.bin.gz" "$OUT/cgdn1-$VER.ota.bin" \
+  "$OUT/backup-tool-$VER.ota.bin" "$OUT/SHA256SUMS"
 echo "published $TAG"

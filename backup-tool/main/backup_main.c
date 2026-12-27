@@ -6,8 +6,10 @@
 // it holds the unit's keys and the Wi-Fi password, so the address also carries a random key.
 //
 // It can't leave the unit stuck: the first thing it does is select the original firmware for the next
-// start. A power cut, the page's "done" and GIVE_UP_S without a download all lead back there. That
-// record is its only flash write.
+// start. A crash, a power cut, the page's "done", GIVE_UP_S without a download, and a finger held on
+// the touch strip (or the back button) for HOLD_MS all lead back there. The hold and a second timer
+// live in their own task, so they work without Wi-Fi, without the relay and when app_main hangs.
+// The boot record is the only flash write.
 //
 // Messages (JSON, on the topics the original firmware was given):
 //   up    {"type":"backup","url":"http://IP/KEY/","got":0|3,     every 3 s; got: 3 = the zip was sent
@@ -18,7 +20,9 @@
 //          (The older board has an extra microcontroller between them and the ESP32.)
 //          A part that doesn't answer is asked again before every message; tries counts the rounds.
 //          low: bus lines found stuck low, 1/2 = sensor SDA/SCL, 4/8 = touch SDA/SCL (for diagnosis).
+//         {"type":"backup","bye":"cancelled"}                    the user held the strip
 //   down  {"type":"backup","cmd":"done"}                         restart into the original firmware
+//         ..."next":"install"                                 the same; the screen says that the install follows
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,9 +45,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
+#include "gfx.h"
+#include "fonts.h"
 #include "mqtt_client.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "oled.h"
 #include "soc/efuse_reg.h"
 #include "soc/gpio_reg.h"
 #include "soc/gpio_sig_map.h"
@@ -53,14 +60,24 @@
 #define PIN_SENSOR_POWER 13  // also keeps the CO2 sensor awake; the original firmware holds it high
 #define FLASH_SIZE (4 * 1024 * 1024)
 #define CHUNK 4096
+#define FACTORY_RECORD_ADDR 0x3D2000
+#define PIN_TOUCH_INT 32     // low while the strip has something to say
+#define PIN_BUTTON 36        // back button, low while pressed
 #define GIVE_UP_S 900
+#define HOLD_MS 7000
+#define BYE_MS 3000          // how long the goodbye stays on the screen
 #define GOT_IP BIT0
 
 static const char *TAG = "backup";
 static EventGroupHandle_t s_wifi;
 static char s_url[64], s_base[24];  // "/KEY/"
 static volatile int s_got;
+static volatile int s_sent_pct = -1;  // download in progress
+static volatile bool s_cancel;
+static const char *volatile s_step = "Starting...";  // on the screen
+static const char *volatile s_bye;                   // set: say this and restart
 static volatile bool s_done;
+static volatile bool s_install;  // "done" because the install comes next
 static volatile int64_t s_last;     // last sign of life from the user, in microseconds
 
 // ---- pins: hold the power latch before IDF starts, so a unit on battery stays on
@@ -241,13 +258,16 @@ static esp_err_t zip_get(httpd_req_t *req) {
                     (unsigned)(dir + n3));
   bool ok = send_all(req, h, hn) && send_all(req, l1, n1);
   uint32_t crc = 0;
+  s_sent_pct = 0;
   for (uint32_t at = 0; ok && at < FLASH_SIZE; at += CHUNK) {
     ok = esp_flash_read(NULL, buf, at, CHUNK) == ESP_OK;
     crc = esp_rom_crc32_le(crc, buf, CHUNK);
     ok = ok && send_all(req, buf, CHUNK);
+    s_sent_pct = 100LL * at / FLASH_SIZE;
     s_last = esp_timer_get_time();
   }
   ok = ok && crc == s_flash_crc && send_all(req, l2, n2) && send_all(req, s_efuse, sizeof(s_efuse)) && send_all(req, end, n3);
+  s_sent_pct = -1;
   if (ok) s_got = 3;
   ESP_LOGI(TAG, "zip sent: %s", ok ? "ok" : "broken off");
   return ok ? ESP_OK : ESP_FAIL;  // a failure closes the connection: the browser reports it
@@ -280,11 +300,15 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *data) {
   } else if (id == MQTT_EVENT_DATA) {
     char m[96] = "";
     memcpy(m, e->data, e->data_len < sizeof(m) - 1 ? e->data_len : sizeof(m) - 1);
-    if (strstr(m, "\"backup\"") && strstr(m, "\"done\"")) s_done = true;
+    if (strstr(m, "\"backup\"") && strstr(m, "\"done\"")) {
+      s_install = strstr(m, "\"install\"") != NULL;
+      s_done = true;
+    }
   }
 }
 
 // ---- is this the board the firmware is made for?
+static volatile int s_strip, s_strip_low;  // from the guard task
 static int s_i2c, s_tries, s_low, s_rev, s_pkg, s_flash_mb;
 static bool s_parts;
 
@@ -334,11 +358,12 @@ static int probe(int port, int sda, int scl, const uint8_t *addr, int n, int *lo
 
 // asks only the parts that haven't answered yet
 static void probe_missing(void) {
-  static const uint8_t air[] = {0x62, 0x44}, strip[] = {0x0c};
+  static const uint8_t air[] = {0x62, 0x44};
   int low = 0;
   s_tries++;
   if ((s_i2c & 3) != 3) { s_i2c |= probe(0, 26, 27, air, 2, &low); s_low |= low; }
-  if (!(s_i2c & 4)) { s_i2c |= probe(1, 12, 14, strip, 1, &low) << 2; s_low |= low << 2; }
+  if (s_strip) s_i2c |= 4;
+  s_low |= s_strip_low << 2;
   ESP_LOGI(TAG, "i2c %d after round %d, lines low %d", s_i2c, s_tries, s_low);
 }
 
@@ -365,9 +390,119 @@ static void check_board(void) {
            s_parts ? "ok" : "DIFFERENT", s_i2c);
 }
 
+// ---- the screen and the way out: a task of its own
+static uint8_t s_fb[GFX_BYTES];
+
+static void center(const gfx_font_t *f, int y, const char *s) { gfx_text(f, GFX_W / 2, y, s, 15, GFX_CENTER); }
+
+static void draw(int held_ms) {
+  char b[32];
+  gfx_clear();
+  if (s_bye && s_install && !s_cancel) {
+    center(&font_medium, 24, "Backup done");
+    center(&font_small, 50, "Next: the install");
+    center(&font_small, 78, "Keep it plugged in");
+    center(&font_small, 96, "Restarting...");
+  } else if (s_bye) {
+    center(&font_medium, 24, "Restoring");
+    center(&font_small, 50, "the original firmware");
+    center(&font_small, 78, s_bye);
+    center(&font_small, 96, "Restarting...");
+  } else if (held_ms > 700) {
+    center(&font_medium, 24, "Keep holding");
+    center(&font_small, 50, "to return to the");
+    center(&font_small, 62, "original firmware");
+    gfx_frame(20, 84, 120, 12, 15);
+    gfx_fill(22, 86, 116 * (held_ms < HOLD_MS ? held_ms : HOLD_MS) / HOLD_MS, 8, 15);
+  } else {
+    center(&font_medium, 10, "Backup");
+    if (s_sent_pct >= 0) {
+      snprintf(b, sizeof(b), "Sending... %d %%", s_sent_pct);
+      center(&font_small, 40, b);
+    } else {
+      center(&font_small, 40, s_got == 3 ? "Backup sent" : s_step);
+    }
+    center(&font_small, 56, "Follow the installer page");
+    gfx_fill(0, 82, GFX_W, 1, 15);
+    center(&font_small, 92, "To cancel, hold the");
+    center(&font_small, 104, "touch strip for 7 seconds");
+  }
+  oled_show(s_fb);
+}
+
+static uint8_t panel(void) {  // as board.c: the factory record knows which screen this unit has
+  uint8_t r[0x5E];
+  return esp_flash_read(NULL, r, FACTORY_RECORD_ADDR, sizeof(r)) == ESP_OK && r[0] == 0x5A ? r[0x5D] : 1;
+}
+
+// the strip's bus, or NULL while the chip doesn't answer
+static i2c_master_dev_handle_t strip_open(void) {
+  i2c_master_bus_handle_t bus;
+  i2c_master_dev_handle_t dev = NULL;
+  s_strip_low |= bus_free(12, 14);
+  const i2c_master_bus_config_t bc = {.i2c_port = 1, .sda_io_num = 12, .scl_io_num = 14, .clk_source = I2C_CLK_SRC_DEFAULT,
+                                      .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true};
+  const i2c_device_config_t dc = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = 0x0c, .scl_speed_hz = 400000};
+  if (i2c_new_master_bus(&bc, &bus) != ESP_OK) return NULL;
+  // answers twice in a row, and nobody at 0x33: a device, not a stuck line
+  if (i2c_master_probe(bus, 0x0c, 50) == ESP_OK && i2c_master_probe(bus, 0x0c, 50) == ESP_OK &&
+      i2c_master_probe(bus, 0x33, 50) != ESP_OK && i2c_master_bus_add_device(bus, &dc, &dev) == ESP_OK) return dev;
+  i2c_del_master_bus(bus);
+  return NULL;
+}
+
+static void guard_task(void *arg) {
+  const gpio_config_t in = {.pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT};
+  const gpio_config_t pu = {.pin_bit_mask = 1ULL << PIN_TOUCH_INT, .mode = GPIO_MODE_INPUT, .pull_up_en = 1};
+  gpio_config(&in);
+  gpio_config(&pu);
+  gfx_bind(s_fb);
+  bool screen = oled_init(panel()) == ESP_OK;
+  i2c_master_dev_handle_t strip = NULL;
+  int64_t down = 0, seen = 0, next_try = 0, next_draw = 0, bye = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    int64_t now = esp_timer_get_time() / 1000;
+    if (!strip && now >= next_try) {
+      strip = strip_open();
+      if (strip) s_strip = 1;
+      next_try = now + 500;
+    }
+    if (gpio_get_level(PIN_BUTTON) == 0) {
+      seen = now;
+      if (!down) down = now;
+    } else if (strip && gpio_get_level(PIN_TOUCH_INT) == 0) {
+      uint8_t b[2];
+      if (i2c_master_receive(strip, b, sizeof(b), 20) == ESP_OK) {
+        if (b[1] & 0x80) {
+          seen = now;
+          if (!down) down = now;
+        } else {
+          down = 0;
+        }
+      }
+    }
+    if (down && now - seen > 300) down = 0;  // it reports all the time while a finger is there
+    if (down && now - down >= HOLD_MS && !s_bye) {
+      s_cancel = true;
+      s_bye = "Cancelled";
+    }
+    // in case app_main hangs: it gives up on its own before this
+    if (!s_bye && now - s_last / 1000 > (GIVE_UP_S + 60) * 1000LL) s_bye = "No answer";
+    if (screen && now >= next_draw) {
+      draw(down ? now - down : 0);
+      next_draw = now + 150;
+    }
+    if (s_bye && !bye) bye = now;
+    if (bye && now - bye > BYE_MS) esp_restart();
+  }
+}
+
+// says why on the screen; the guard task restarts the monitor
 static void back(const char *why) {
   ESP_LOGI(TAG, "%s: restarting into the original firmware", why);
-  vTaskDelay(pdMS_TO_TICKS(700));
+  if (!s_bye) s_bye = why;
+  vTaskDelay(pdMS_TO_TICKS(BYE_MS + 2000));
   esp_restart();
 }
 
@@ -378,6 +513,7 @@ void app_main(void) {
   esp_err_t e = orig ? esp_ota_set_boot_partition(orig) : ESP_ERR_NOT_FOUND;
   ESP_LOGI(TAG, "next start: %s (%s)", orig ? orig->label : "?", esp_err_to_name(e));
   s_last = esp_timer_get_time();
+  xTaskCreate(guard_task, "guard", 4096, NULL, 6, NULL);
 
   int pages = 0;
   static relay_t cand[2];
@@ -385,17 +521,20 @@ void app_main(void) {
     if (relay_load(i, &cand[pages])) pages++;
   }
   uint8_t k[8];
-  if (!wifi_up()) back("no saved Wi-Fi");
+  s_step = "Joining Wi-Fi...";
+  if (!wifi_up()) back("No saved Wi-Fi");
   esp_fill_random(k, sizeof(k));  // after Wi-Fi started: true random
   snprintf(s_base, sizeof(s_base), "/%02x%02x%02x%02x%02x%02x%02x%02x/", k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]);
-  if (!(xEventGroupWaitBits(s_wifi, GOT_IP, pdFALSE, pdTRUE, pdMS_TO_TICKS(120000)) & GOT_IP)) back("no Wi-Fi");
+  if (!(xEventGroupWaitBits(s_wifi, GOT_IP, pdFALSE, pdTRUE, pdMS_TO_TICKS(120000)) & GOT_IP)) back("No Wi-Fi");
   esp_netif_ip_info_t ip;
   esp_netif_get_ip_info(esp_netif_get_default_netif(), &ip);
   snprintf(s_url, sizeof(s_url), "http://" IPSTR "%s", IP2STR(&ip.ip), s_base);
-  if (!pages) back("not started by the installer page");
+  if (!pages) back("No installer page");
 
+  s_step = "Checking the board...";
   check_board();
   zip_prepare();
+  s_step = "Ready";
 
   httpd_handle_t srv = NULL;
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
@@ -414,7 +553,7 @@ void app_main(void) {
   esp_mqtt_client_register_event(c, ESP_EVENT_ANY_ID, on_mqtt, NULL);
   esp_mqtt_client_start(c);
 
-  while (!s_done && esp_timer_get_time() - s_last < GIVE_UP_S * 1000000LL) {
+  while (!s_done && !s_cancel && esp_timer_get_time() - s_last < GIVE_UP_S * 1000000LL) {
     if (s_i2c != 7) probe_missing();
     if (s_online) {
       char m[256];
@@ -422,7 +561,8 @@ void app_main(void) {
                s_url, s_got, s_rev, s_pkg, s_flash_mb, s_parts, s_i2c, s_tries, s_low);
       esp_mqtt_client_publish(c, s_relay.up, m, 0, 0, 0);
     }
-    for (int i = 0; i < 30 && !s_done; i++) vTaskDelay(pdMS_TO_TICKS(100));
+    for (int i = 0; i < 30 && !s_done && !s_cancel; i++) vTaskDelay(pdMS_TO_TICKS(100));
   }
-  back(s_done ? "done" : "nobody came");
+  if (s_cancel && s_online) esp_mqtt_client_publish(c, s_relay.up, "{\"type\":\"backup\",\"bye\":\"cancelled\"}", 0, 0, 0);
+  back(s_done ? "Backup finished" : s_cancel ? "Cancelled" : "No answer");
 }

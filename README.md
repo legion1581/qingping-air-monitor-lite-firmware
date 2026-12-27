@@ -28,7 +28,7 @@ no account, no app.
 
 **No tools, no command line, no opening the case.** Open the page in Chrome or Edge and follow five steps:
 
-<img src="assets/web-installer.png" width="380" align="right" alt="The web installer: four green checks and the backup saved">
+<img src="assets/web-installer.gif" width="380" align="right" alt="The web installer: Wi-Fi, touch strip, board check, backup, install and the web dashboard">
 
 1. **Plug in** the monitor
 2. **Enter your Wi-Fi**

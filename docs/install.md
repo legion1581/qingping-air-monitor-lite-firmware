@@ -33,6 +33,9 @@ Both boards report hardware version `0001`, so that number doesn't help.
   own Wi-Fi, and never passes through the internet.
 - **Keep `cgdn1-backup.zip` private.** It holds the full flash and the eFuses: your monitor's keys and your Wi-Fi password.
 - **Apple Home:** holding the touch strip can reset the pairing. If the monitor stops answering there, remove it and add it again.
+- **To cancel during the backup:** while the screen says **Backup**, hold the touch strip for 7 seconds. The monitor
+  returns to the original firmware. It also does that by itself after a crash or a power cut, after 2 minutes
+  without Wi-Fi, and after 15 minutes without a download.
 - **At the end** the page shows a button to the monitor's web dashboard.
 
 The web installer checks the board for you. Then its backup tool checks the board itself: the chip, the flash layout, and
