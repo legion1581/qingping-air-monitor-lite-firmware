@@ -10,10 +10,8 @@ backup of the flash and the eFuses, then optionally a trial run that hands back 
 1. **Back up** the unit (below). Keep the backup private: it holds the unit's keys and HomeKit
    setup.
 2. **Trial run** (optional, below): checks the firmware on your hardware and returns to stock.
-3. **Install**: push `cgdn1-<version>.ota.bin` from a
-   [release](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases) the same way as the trial
-   (`tools/sim_mqtt_ota.py --image cgdn1-<version>.ota.bin ...`). Restart stock right before the
-   push: a stock that has been up for a long time can stall its download at 99 %.
+3. **Install** (below): push the firmware from a
+   [release](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases) the same way.
 
 ## With the case open
 
@@ -119,3 +117,34 @@ python3 tools/sim_mqtt_ota.py --image ~/.cache/qingping_cgdn1/cgdn1-probe.ota.bi
 
 The unit already points at the PC's broker after the backup, so no new provisioning: restart it
 and stock connects. Keep the broker and image server running until stock has come back.
+
+## Install
+
+Download `cgdn1-<version>.ota.bin` from the
+[releases](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases). The unit already points at the
+PC after the backup, so there is no new provisioning:
+
+```sh
+python3 tools/sim_mqtt_ota.py --image cgdn1-<version>.ota.bin \
+    --host 0.0.0.0 --url-host PC_IP --down qingping/cgdn1/down --up qingping/cgdn1/up --push-after 30
+```
+
+Restart the unit right before this, and keep it on USB power: a stock that has been up for a long
+time can stall its download at 99 %. If that happens, restart the unit and push again; it stays on
+stock until the whole image is in.
+
+When the firmware is up, join your Wi-Fi on the device (Settings → Wi-Fi) if it isn't connected.
+
+## Going back to stock
+
+Stock comes from your own backup; there is no download for it. Cut its slot out of the flash image
+and push it over Wi-Fi:
+
+```sh
+dd if=cgdn1-backup.bin of=stock-slot.bin bs=4096 skip=16 count=480     # slot 0; slot 1: skip=496
+python3 tools/ota_push.py airmonitor-xxxx.local stock-slot.bin --force --no-wait
+```
+
+`ota_push.py` prints the image's name first: stock is `miio_app`. If it says anything else, stop it
+with Ctrl+C and use the other slot (the backup reader sits in one of them). Stock's own settings
+are still in place, so it looks for the PC's broker until you set it up again.
