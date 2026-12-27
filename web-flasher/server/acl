@@ -1,0 +1,3 @@
+# The user name is the random 96-bit id of one install. It only opens that install's own topics,
+# so nobody can list or read the others.
+pattern readwrite aml/%u/#

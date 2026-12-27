@@ -37,7 +37,8 @@ a{color:var(--ac)}[hidden]{display:none!important}
 <label>Network name (2.4 GHz)<input type="text" id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 <label>Password<input type="password" id="pass" autocomplete="off"></label>
 <p class="dim">Sent only to the monitor, over Bluetooth.</p>
-<details><summary>Relay server</summary><p class="dim">The monitor takes its update order from an MQTT server. This page uses a free public one, with a random address. Until the new firmware starts, its operator can see what the monitor reports: its readings, hardware address, and your Wi-Fi's name and router address. Never the password.</p>
+<details><summary>Relay server</summary><p class="dim" id="ownrelay" hidden>The monitor takes its update order from an MQTT server. This site runs its own, only for installs, and stores nothing. Until the new firmware starts, the monitor sends it its readings, hardware address, and your Wi-Fi's name and router address. Never the password.</p>
+<p class="dim" id="publicrelay">The monitor takes its update order from an MQTT server. This page uses a free public one, with a random address. Until the new firmware starts, its operator can see what the monitor reports: its readings, hardware address, and your Wi-Fi's name and router address. Never the password.</p>
 <select id="relay"></select></details></section>
 
 <section><h2>3. Install</h2>

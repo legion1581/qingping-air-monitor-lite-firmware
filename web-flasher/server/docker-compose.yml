@@ -1,0 +1,25 @@
+# The web installer's page and its MQTT relay. See README.md.
+services:
+  web:
+    image: nginx:1.29-alpine
+    container_name: aqm-lite-web
+    restart: always
+    read_only: true
+    tmpfs: [/var/cache/nginx, /run]
+    ports: ["127.0.0.1:8092:80"]
+    volumes: ["./site:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    mem_limit: 64m
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
+  relay:
+    image: eclipse-mosquitto:2
+    container_name: aqm-lite-relay
+    profiles: [relay]
+    restart: always
+    read_only: true
+    user: "1883:1883"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["${RELAY_BIND:-0.0.0.0}:1883:1883", "127.0.0.1:8093:9001"]
+    volumes: ["./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro", "./acl:/mosquitto/config/acl:ro"]
+    mem_limit: 64m
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}

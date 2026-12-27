@@ -1,5 +1,5 @@
 // Web installer: sets the original firmware up over Web Bluetooth (Wi-Fi + MQTT server), then sends the
-// type-23 update message through a public MQTT relay. The monitor downloads the image itself over HTTPS.
+// type-23 update message through an MQTT relay. The monitor downloads the image itself over HTTPS.
 // The image URL must answer directly: the original firmware's updater fails on redirects (tested on
 // 4.8.5), so a GitHub release link does not work. It takes URLs of up to 127 characters.
 "use strict";
@@ -30,11 +30,11 @@ class Mqtt {
     do { let d = n % 128; n = n >> 7; len.push(n ? d | 128 : d); } while (n);
     this.ws.send(new Uint8Array([type, ...len, ...body]));
   }
-  open(id, topic) {
+  open(id, topic, user) {
     return new Promise((ok, fail) => {
       const t = setTimeout(() => { fail(new Error("the relay server didn't answer")); this.close(); }, 12000);
       const ws = this.ws = new WebSocket(this.url, "mqtt"); ws.binaryType = "arraybuffer";
-      ws.onopen = () => this.send(0x10, [...Mqtt.str("MQTT"), 4, 2, 0, 60, ...Mqtt.str(id)]);
+      ws.onopen = () => this.send(0x10, [...Mqtt.str("MQTT"), 4, 0x82, 0, 60, ...Mqtt.str(id), ...Mqtt.str(user)]);
       ws.onerror = () => { clearTimeout(t); fail(new Error("can't reach the relay server")); };
       ws.onclose = () => { clearInterval(this.ping); clearTimeout(t); if (!this.closed && this.onclose) this.onclose(); fail(new Error("the relay server hung up")); };
       ws.onmessage = (e) => this.feed(new Uint8Array(e.data), (type, body) => {
@@ -162,18 +162,18 @@ async function install() {
     const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
     const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
     const id = hex(rnd(12)), relay = RELAYS[$("relay").value];
-    const s = { relay, id: "am" + id, user: "am", key: hex(rnd(6)), token: rnd(16), down: `aml/${id}/d`, up: `aml/${id}/u`,
+    const s = { relay, id: "am" + id, user: id, key: hex(rnd(6)), token: rnd(16), down: `aml/${id}/d`, up: `aml/${id}/u`,
                 ssid: $("ssid").value, pass: $("pass").value, tries: 0, fails: 0, start: Date.now() };
     say("Connecting to the relay server…");
     s.mqtt = new Mqtt(relay.ws, onMessage);
     s.mqtt.onclose = async () => {   // a dropped browser connection doesn't stop the monitor's download
       for (let i = 0; i < 10 && !s.finished; i++) {
         log("relay connection lost, reconnecting"); await sleep(2000);
-        try { await s.mqtt.open("pg" + hex(rnd(6)), s.up); return; } catch (e) { log(e.message); }
+        try { await s.mqtt.open("pg" + hex(rnd(6)), s.up, s.user); return; } catch (e) { log(e.message); }
       }
     };
     const reopen = s.mqtt.onclose; s.mqtt.onclose = null;
-    await s.mqtt.open("pg" + hex(rnd(6)), s.up);
+    await s.mqtt.open("pg" + hex(rnd(6)), s.up, s.user);
     s.mqtt.onclose = reopen;
     session = s;
     await provision(device, s);
@@ -200,12 +200,17 @@ function again() {
     if (q.get("image")) image = { url: q.get("image"), version: "test" };
     if (q.get("ws")) RELAYS.unshift({ name: "test", host: q.get("host"), port: +q.get("port"), ws: q.get("ws") });
   }
+  let m = {};
+  try { m = await (await fetch("manifest.json", { cache: "no-store" })).json(); } catch { /* reported below */ }
+  if (m.relay) {   // the site has its own relay: use only that one
+    if (!RELAYS.length || RELAYS[0].name !== "test") RELAYS.splice(0, 9, m.relay);
+    $("publicrelay").hidden = true; $("ownrelay").hidden = false;
+  }
   RELAYS.forEach((r, i) => $("relay").add(new Option(r.name, i)));
   for (const id of ["agree", "ssid", "pass"]) $(id).addEventListener("input", ready);
   $("go").onclick = install; $("retry").onclick = again;
   if (!image) {
     try {
-      const m = await (await fetch("manifest.json", { cache: "no-store" })).json();
       image = { url: new URL(m.file, location.href).href, version: m.version };
       if (image.url.length > 127) throw new Error("image address too long");
     } catch { $("ver").textContent = "The firmware file is missing."; return; }
