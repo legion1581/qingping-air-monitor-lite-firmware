@@ -56,8 +56,9 @@ a{color:var(--ac)}[hidden]{display:none!important}
 <button id="go" disabled>Connect and check</button>
 <div id="prog" hidden><div id="bar"><i></i></div><p id="state" role="status" aria-live="polite"></p>
 <div id="checks" hidden><p id="k1"></p><p id="k2"></p><p id="k3"></p><p id="k4"></p></div>
-<div id="files" hidden><p><a id="open" class="link" target="_blank" rel="noopener">Download the backup (zip)</a></p>
-<p>One file, <b>cgdn1-backup.zip</b>, with the full flash and the eFuses. It opens in a new tab and comes straight from the monitor, never through this site. This device must be on the same Wi-Fi. If the browser asks, choose <b>Keep</b>.</p>
+<div id="files" hidden><button id="open">Save the backup (zip)</button>
+<p id="alt" hidden><a target="_blank" rel="noopener">Download it from the monitor's own page instead</a></p>
+<p>One file, <b>cgdn1-backup.zip</b>, with the full flash and the eFuses. It comes straight from the monitor, never through this site. This device must be on the same Wi-Fi. The browser asks once to access your local network: choose <b>Allow</b>.</p>
 <p id="f1"></p>
 <p class="dim">Keep it private: it holds the monitor's keys and your Wi-Fi password.</p>
 <label class="ck"><input type="checkbox" id="skip"><span>Install without a backup (not recommended)</span></label></div>

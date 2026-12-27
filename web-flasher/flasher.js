@@ -167,10 +167,41 @@ function onBackup(m) {
     }
     say("This monitor is supported. Now save the backup.");
   }
-  $("open").href = m.url; $("files").hidden = false;
-  $("f1").textContent = m.got === 3 ? "✅ The monitor sent the backup" : "";
-  if (m.got === 3 && s.got !== 3) say("Backup sent. Check that cgdn1-backup.zip is in your downloads, then go to step 5.");
-  s.got = m.got; allow();
+  s.zip = m.url; $("files").hidden = false;
+  if (m.got === 3 && !s.saving) saved();   // through the monitor's own page
+  allow();
+}
+function saved() {
+  if (session.got === 3) return;
+  session.got = 3; $("f1").textContent = "✅ Backup saved"; $("alt").hidden = true;
+  say("Backup saved: cgdn1-backup.zip is in your downloads. Go to step 5."); allow();
+}
+// Straight from the monitor into this page. An https page may only do that with the browser's
+// "local network" permission (Chrome 142 and later). Otherwise: a link to the monitor's own page.
+async function save() {
+  const s = session, name = "cgdn1-backup.zip";
+  if (s.saving) return;
+  s.saving = true; $("open").disabled = true; $("alt").hidden = true; bar(0);
+  say("Saving the backup. If the browser asks to access your local network, choose Allow.");
+  try {
+    const r = await fetch(s.zip + name, { targetAddressSpace: "local", cache: "no-store" });
+    if (!r.ok) throw new Error("the monitor answered " + r.status);
+    const total = +r.headers.get("Content-Length"), parts = [], rd = r.body.getReader();
+    let n = 0;
+    for (let c; !(c = await rd.read()).done;) { parts.push(c.value); n += c.value.length; bar(100 * n / total); }
+    if (!total || n !== total) throw new Error("the backup is incomplete");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(parts, { type: "application/zip" })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    if (s === session && !s.finished) saved();
+  } catch (e) {
+    log("backup: " + e.message);
+    if (s === session && !s.finished) {
+      $("alt").firstElementChild.href = s.zip; $("alt").hidden = false; bar(100);
+      say("This page couldn't fetch the backup. Press the button again and allow local network access, or use the link below it.");
+    }
+  }
+  s.saving = false; $("open").disabled = false;
 }
 // Install opens only after the board check, and with the backup or the explicit "without a backup"
 function allow() { const s = session; $("next").disabled = !(s && !s.finished && s.phase === "backup" && s.board && (s.got === 3 || $("skip").checked)); }
@@ -232,7 +263,7 @@ function stalled() {
   finish(`The download stopped at ${session.percent} %. Restart the monitor, wait until it is on Wi-Fi and press Send again.`, "bad", true);
 }
 async function install() {
-  busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("retry").hidden = true; $("files").hidden = true; $("checks").hidden = true; for (const k of ["k1", "k2", "k3", "k4"]) $(k).textContent = ""; $("next").disabled = true; $("s4").append($("prog")); bar(0);
+  busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("retry").hidden = true; $("files").hidden = true; $("f1").textContent = ""; $("alt").hidden = true; $("open").disabled = false; $("checks").hidden = true; for (const k of ["k1", "k2", "k3", "k4"]) $(k).textContent = ""; $("next").disabled = true; $("s4").append($("prog")); bar(0);
   if (session) session.mqtt.close();
   session = null;
   try {
@@ -269,7 +300,7 @@ async function install() {
 }
 function again() {
   if (session.phase === "backup") Object.assign(session, { phase: "tool", tool: 0, board: false, got: 0 });
-  $("files").hidden = true; $("next").disabled = true;
+  $("files").hidden = true; $("next").disabled = true; $("f1").textContent = "";
   Object.assign(session, { finished: false, fails: 0, tries: 0, percent: undefined, moved: 0, start: Date.now(), seen: Date.now() });
   busy = true; ready(); $("retry").hidden = true; bar(0); say("Sending it again…");
   order(); session.timer = setInterval(watch, 1000);
@@ -291,7 +322,7 @@ function again() {
   }
   RELAYS.forEach((r, i) => $("relay").add(new Option(r.name, i)));
   for (const id of ["agree", "ssid", "pass"]) $(id).addEventListener("input", ready);
-  $("go").onclick = install; $("retry").onclick = again; $("next").onclick = next; $("skip").onchange = allow;
+  $("go").onclick = install; $("retry").onclick = again; $("next").onclick = next; $("skip").onchange = allow; $("open").onclick = save;
   if (!image) {
     try {
       image = { url: new URL(m.file, location.href).href, version: m.version, backup: m.backup && new URL(m.backup, location.href).href };

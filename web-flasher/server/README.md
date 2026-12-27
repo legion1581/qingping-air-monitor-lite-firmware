@@ -14,6 +14,6 @@ The web server in front needs HTTPS, `/` to 8092 and, with the relay, `/mqtt` (W
 
 `manifest.json`: `{"file":"cgdn1-0.3.24.ota.bin","version":"0.3.24"}` (no spaces; the updater changes both). With the own relay, add
 `"relay": {"name": "…", "host": "HOST", "port": 1883, "ws": "wss://HOST/mqtt"}`; without it the page offers public ones.
-`"backup":"backup-tool-2.ota.bin"` adds the check and backup step. Build the tool with `tools/dev.sh backuptool`. Don't name it
+`"backup":"backup-tool-3.ota.bin"` adds the check and backup step. Build the tool with `tools/dev.sh backuptool`. Don't name it
 `cgdn1-…`: the updater deletes old files of that name. Without it the page only accepts firmware 4.8.5.
 The firmware's address must answer directly (no redirect) and be at most 127 characters.

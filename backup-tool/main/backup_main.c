@@ -218,6 +218,8 @@ static bool send_all(httpd_req_t *req, const void *data, size_t n) {
   return true;
 }
 
+// The installer page fetches this itself (hence the CORS header; the random key in the address is the
+// protection). PAGE is only for browsers that can't do that.
 static esp_err_t zip_get(httpd_req_t *req) {
   static const char F[] = "cgdn1-backup.bin", E[] = "cgdn1-backup-efuse.bin";
   static uint8_t buf[CHUNK];
@@ -232,9 +234,10 @@ static esp_err_t zip_get(httpd_req_t *req) {
   put(&p, 0x06054b50, 4); put(&p, 0, 4); put(&p, 2, 2); put(&p, 2, 2); put(&p, n3, 4); put(&p, dir, 4); put(&p, 0, 2);
   n3 = p - end;
 
-  char h[256];
+  char h[320];
   int hn = snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: %u\r\n"
-                    "Content-Disposition: attachment; filename=\"cgdn1-backup.zip\"\r\nCache-Control: no-store\r\n\r\n",
+                    "Content-Disposition: attachment; filename=\"cgdn1-backup.zip\"\r\nCache-Control: no-store\r\n"
+                    "Access-Control-Allow-Origin: *\r\n\r\n",
                     (unsigned)(dir + n3));
   bool ok = send_all(req, h, hn) && send_all(req, l1, n1);
   uint32_t crc = 0;
