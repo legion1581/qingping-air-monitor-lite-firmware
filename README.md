@@ -33,7 +33,7 @@ no account, no app.
 
 | You have | Do this |
 |---|---|
-| The original firmware | [Install over Wi-Fi](docs/install.md), without opening the case (needs a Linux PC) |
+| The original firmware | [Install from Chrome or Edge](https://qingping-aqm-lite.robolegion.com/) (experimental), or [with a Linux PC](docs/install.md). No need to open the case |
 | This firmware already | On its web page: **Status → Software Update** |
 | A change to test | [Run it in the emulator](#full-emulator) before it goes on the device |
 

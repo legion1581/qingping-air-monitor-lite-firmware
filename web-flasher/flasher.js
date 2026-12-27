@@ -138,7 +138,7 @@ function watch() {
   if (!s.seen && now - s.start > 300000)
     finish("The monitor didn't come online. Check the Wi-Fi name and password, put it in pairing mode again and retry.", "bad");
   else if (!s.seen && now - s.start > 45000 && !s.hinted) {
-    s.hinted = true; say("Still waiting. If the monitor shows Wi-Fi, restart it now and keep this page open.");
+    s.hinted = true; say("Still waiting. Did the large Wi-Fi icon show before you connected? If not, reload this page and hold the strip first. If it did, restart the monitor and keep this page open.");
   }
   // a monitor that was already set up says nothing we can use until it is asked
   else if (s.seen && !s.tries && now - s.seen > 15000) order();
@@ -204,7 +204,7 @@ function again() {
   try { m = await (await fetch("manifest.json", { cache: "no-store" })).json(); } catch { /* reported below */ }
   if (m.relay) {   // the site has its own relay: use only that one
     if (!RELAYS.length || RELAYS[0].name !== "test") RELAYS.splice(0, 9, m.relay);
-    $("publicrelay").hidden = true; $("ownrelay").hidden = false;
+    $("publicrelay").hidden = true;
   }
   RELAYS.forEach((r, i) => $("relay").add(new Option(r.name, i)));
   for (const id of ["agree", "ssid", "pass"]) $(id).addEventListener("input", ready);

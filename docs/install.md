@@ -1,6 +1,21 @@
 # Installing
 
-No need to open the case. You need:
+No need to open the case. There are two ways:
+
+| | [Web installer](https://qingping-aqm-lite.robolegion.com/) | Linux PC (this page) |
+|---|---|---|
+| **Needs** | Chrome or Edge with Bluetooth, on Windows, Mac, Android or ChromeOS | Docker and Bluetooth |
+| **Backup** | after the install | before the install |
+| **Status** | experimental | the original way |
+
+After the web installer, download both backup files from the monitor's web page, under
+**Status → Original Firmware**, before the first update: the update replaces the original firmware.
+During the install, the monitor sends its readings, hardware address and Wi-Fi name to the installer's
+server, which doesn't keep these messages. The password never goes there. [How it is hosted](../web-flasher/server/README.md)
+
+# With a Linux PC
+
+You need:
 
 - a Linux PC with **Docker** and **Bluetooth**, on the same 2.4 GHz network as the monitor
 - the monitor on **USB power**
