@@ -1,6 +1,6 @@
 # Custom firmware for the Qingping Air Monitor Lite (CGDN1)
 
-![Air Monitor Lite (CGDN1) custom firmware](assets/hero.png)
+![Air Monitor Lite (CGDN1) custom firmware](assets/hero.jpg)
 
 [![Latest release](https://img.shields.io/github/v/release/legion1581/qingping-air-monitor-lite-firmware?style=flat-square&label=release&color=2ea44f)](https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases/latest)
 [![ESP32-WROVER-B](https://img.shields.io/badge/ESP32--WROVER--B-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/hardware.md)
