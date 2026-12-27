@@ -15,8 +15,11 @@ button{font:600 16px system-ui;border:0;border-radius:10px;padding:12px 20px;bac
 button.q{background:none;color:var(--ac);padding:12px 8px}
 #bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:12px 0}#bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .4s}
 #state{font-weight:600}.ok{color:var(--ok)}.bad{color:var(--bad)}pre{font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;margin:8px 0 0;color:var(--dim)}
+.hero{display:block;width:100%;height:auto;border-radius:16px;margin:0 0 22px}.n{color:var(--ac);margin-right:6px}section p:last-child{margin-bottom:0}button+div,button~p{margin-top:12px}
+.two{display:flex;gap:18px;align-items:center;margin-bottom:12px}.two img{width:250px;height:auto;border-radius:12px;flex:none}ol{margin:0;padding-left:20px}@media(max-width:560px){.two{flex-direction:column;align-items:stretch}.two img{width:100%;max-width:320px;margin:0 auto}}
 a{color:var(--ac)}[hidden]{display:none!important}
 </style></head><body><main>
+<img class="hero" src="device.jpg" width="1240" height="698" alt="Qingping Air Monitor Lite running the custom firmware on a desk">
 <h1>Air Monitor Lite web installer</h1>
 <p class="dim">Installs the custom firmware on a Qingping Air Monitor Lite (CGDN1) from your browser. No PC tools, no opening the case.</p>
 <p id="ver"></p>
@@ -26,30 +29,36 @@ a{color:var(--ac)}[hidden]{display:none!important}
 <section class="warn"><h2>Before you start</h2><ul>
 <li><b>Experimental.</b> A failed install can mean opening the case to recover the monitor.</li>
 <li>Only for boards <b>without</b> the extra STM32 chip. Tested with original firmware 4.8.5.</li>
-<li>It unlinks the monitor from Qingping's app.</li>
-<li>Holding the strip can remove the monitor from Apple Home. If it does, add it again afterwards.</li>
-<li>The backup comes <b>after</b> the install, from the monitor's own web page. To make one first, use the <a href="https://github.com/legion1581/qingping-air-monitor-lite-firmware/blob/main/docs/install.md">Linux guide</a>.</li></ul>
+<li>It unlinks the monitor from Qingping's app, and can remove it from Apple Home.</li>
+<li>The backup is the last step. To make one first, use the <a href="https://github.com/legion1581/qingping-air-monitor-lite-firmware/blob/main/docs/install.md">Linux guide</a>.</li></ul>
 <label class="ck"><input type="checkbox" id="agree"><span>I understand the risk</span></label></section>
 
-<section><h2>1. Get the monitor ready</h2><ul>
-<li>Plug it into USB and restart it: this keeps the download from stalling.</li>
-<li>Hold one end of the touch strip for about 7 seconds, until the large Wi-Fi icon shows. <b>Don't skip this:</b> without it the monitor connects but ignores the settings.</li></ul></section>
+<section><h2><span class="n">Step 1</span> Plug it in</h2>
+<p>Connect the monitor to USB power and restart it. This keeps the download from stalling.</p></section>
 
-<section><h2>2. Your Wi-Fi</h2>
+<section><h2><span class="n">Step 2</span> Enter your Wi-Fi</h2>
 <label>Network name (2.4 GHz)<input type="text" id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 <label>Password<input type="password" id="pass" autocomplete="off"></label>
 <p class="dim">The password is sent only to the monitor, over Bluetooth.</p>
 <details id="publicrelay"><summary>Relay server</summary><p class="dim">The monitor takes its update order from an MQTT server. This page uses a free public one, with a random address. Until the new firmware starts, its operator can see what the monitor reports: its readings, hardware address, and your Wi-Fi's name and router address. Never the password.</p>
 <select id="relay"></select></details></section>
 
-<section><h2>3. Install</h2>
+<section><h2><span class="n">Step 3</span> Hold the touch strip</h2>
+<div class="two"><img src="hold-strip.gif" width="460" height="470" alt="Hold one end of the strip until three dots appear, let go, then wait for the large Wi-Fi icon">
+<ol><li><b>Hold one end</b> of the strip on top. The screen doesn't change at first.</li>
+<li><b>Three dots appear</b> after 7 to 9 seconds: let go.</li>
+<li><b>Wait for the large Wi-Fi icon</b>, about 10 seconds more.</li></ol></div>
+<p class="dim">Don't skip this: without the Wi-Fi icon the monitor connects but ignores the settings.</p></section>
+
+<section><h2><span class="n">Step 4</span> Install</h2>
+<p>Press the button and choose <b>Qingping Air Monitor Lite</b>. Keep this page open. It takes one to two minutes.</p>
 <button id="go" disabled>Connect and install</button><button id="retry" class="q" hidden>Send again</button>
 <div id="prog" hidden><div id="bar"><i></i></div><p id="state" role="status" aria-live="polite"></p>
-<details><summary>Log</summary><pre id="log"></pre></details></div></section>
+<details><summary>Log</summary><pre id="log"></pre></details></div>
+<p id="done" class="ok" hidden><b>Installed.</b> The monitor restarts by itself and shows the RoboLegion logo.</p></section>
 
-<section id="done" hidden><h2 class="ok">Installed</h2><ul>
-<li>The monitor restarts by itself and shows the RoboLegion logo.</li>
-<li>It joins the same Wi-Fi. If it doesn't: <b>Settings → Network → Join network</b> on the monitor.</li>
-<li>Open its web page. The address is on the monitor, under <b>Settings → Network</b>.</li>
-<li><b>Back up now:</b> on that page, open <b>Status → Original Firmware</b> and download both files. The first update replaces the original firmware.</li></ul></section>
+<section><h2><span class="n">Step 5</span> Back up</h2><ul>
+<li>Open the monitor's web page. The address is on the monitor, under <b>Settings → Network</b>. If it isn't on your Wi-Fi, use <b>Join network</b> there.</li>
+<li>On that page, open <b>Status → Original Firmware</b> and download both files.</li>
+<li>Do this before the first update: it replaces the original firmware.</li></ul></section>
 </main><script src="flasher.js"></script></body></html>

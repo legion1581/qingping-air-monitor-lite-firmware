@@ -53,7 +53,11 @@ python3 tools/sim_mqtt_ota.py --image ~/.cache/qingping_cgdn1/reader-real.ota.bi
     --host 0.0.0.0 --url-host PC_IP --down qingping/cgdn1/down --up qingping/cgdn1/up --push-after 30
 ```
 
-**On the monitor**, hold one end of the touch strip for about 7 seconds (pairing mode; this unlinks Qingping's app).
+**On the monitor**, hold one end of the touch strip until three dots appear (7 to 9 seconds), let go, and wait for the
+large Wi-Fi icon. This unlinks Qingping's app.
+
+<img src="../web-flasher/hold-strip.gif" width="320" alt="Hold one end of the strip until three dots appear, let go, then wait for the large Wi-Fi icon">
+
 
 **Terminal 3**, connects the monitor to your PC:
 
