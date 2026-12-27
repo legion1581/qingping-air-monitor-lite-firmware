@@ -328,6 +328,11 @@ function again() {
 
 (async () => {
   $("nobt").hidden = !!navigator.bluetooth;
+  $("eye").onclick = () => {
+    const show = $("pass").type === "password";
+    $("pass").type = show ? "text" : "password"; $("eye").textContent = show ? "Hide" : "Show";
+    $("eye").setAttribute("aria-pressed", show); $("eye").setAttribute("aria-label", show ? "Hide password" : "Show password");
+  };
   // For tests on this computer only: a link to the public page can never swap the firmware or the relay.
   if (["localhost", "127.0.0.1"].includes(location.hostname)) {
     const q = new URLSearchParams(location.search);
@@ -343,11 +348,6 @@ function again() {
   RELAYS.forEach((r, i) => $("relay").add(new Option(r.name, i)));
   for (const id of ["agree", "ssid", "pass"]) $(id).addEventListener("input", ready);
   $("go").onclick = install; $("retry").onclick = again; $("next").onclick = next; $("skip").onchange = allow; $("open").onclick = save;
-  $("eye").onclick = () => {
-    const show = $("pass").type === "password";
-    $("pass").type = show ? "text" : "password"; $("eye").textContent = show ? "Hide" : "Show";
-    $("eye").setAttribute("aria-pressed", show); $("eye").setAttribute("aria-label", show ? "Hide password" : "Show password");
-  };
   if (!image) {
     try {
       image = { url: new URL(m.file, location.href).href, version: m.version, backup: m.backup && new URL(m.backup, location.href).href };
