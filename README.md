@@ -44,7 +44,7 @@ If the check finds a different board, it installs nothing.
 | 4.2.1 (extra microcontroller) | ❌ no |
 | any other | ❌ no |
 
-⚠️ Experimental, and tested on one monitor so far (4.8.5). [More about installing](docs/install.md)
+⚠️ Experimental. Tested on original firmware 4.8.5. [More about installing](docs/install.md)
 
 <br clear="right">
 
