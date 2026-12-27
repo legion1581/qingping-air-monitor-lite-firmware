@@ -1,100 +1,99 @@
 # Features
 
-## Screen and touch strip
+[Controls](#controls) · [Screen](#screen) · [Wi-Fi](#wi-fi) · [HomeKit](#homekit) · [Home Assistant](#home-assistant) · [Web page](#web-page) · [Sensors](#sensors) · [Battery](#battery) · [Updates](#updates) · [Games](#games)
 
-- Pages: all five readings as tiles, then temperature, humidity, CO₂, PM2.5 and PM10, optional
-  weather (Open-Meteo) and clock pages, and Settings.
+<img src="../assets/demo.gif" width="480" alt="The pages, the settings menu, typing a Wi-Fi password, games and an update">
+
+## Controls
+
+Everything works from the touch strip.
 
 | Touch | What it does |
 |---|---|
-| Drag along the strip | the page follows your finger |
-| Tap an end | next or previous page |
-| Tap the middle | tiles page: turns the tiles; Settings page: opens the menu |
-| Hold the middle | a reading's page: its last 24 hours or 7 days as a graph; elsewhere: the settings menu |
+| **Drag** | moves between pages |
+| **Tap an end** | next or previous page |
+| **Tap the middle** | tiles page: turns the tiles<br>Settings page: opens the menu |
+| **Hold the middle** | reading page: graph of the last 24 hours or 7 days<br>other pages: opens the menu |
 
-- An arrow beside a reading shows when it is rising or falling.
-- The settings menu has the display, pages, status light, night mode, network, HomeKit, battery,
-  About, and seven games (below).
-- The status bar hides after 30 seconds, so the readings fill the screen.
-- Network → Join network: the networks around, strongest first. A secure one opens a keyboard
-  on the strip: slide to a character (shown large), lift to type it; the cells at the ends switch
-  the character set, delete, and join. Also "Set up with phone" (a QR code joins the setup access
-  point `AirMonitor-XXXX`, a second opens its page at http://192.168.4.1) and the router's WPS
-  button. The saved network stays until the new one connects; a failed join brings it back.
-- HomeKit → Show QR code (while not paired): the setup QR code and code for the Home app.
-- Status light in the level colour of the page shown; purple on the Settings page and in the
-  menu; CO₂ alert flashes it red; it cycles through the rainbow while an update installs.
-- Number fonts: Classic (outlined), Bold, Mono, Segment, Dots.
-- Screensavers: Bounce, Cycle, Stars, Still, Clock.
-- After a restart or power cut the screen opens on the page you left it on.
-- Pages can turn by themselves; night mode dims or switches off the screen and the light.
-- The bolt means USB power. If the battery stays low on USB with the charger idle, the bolt goes away and
-  the web page and the menu say it is not charging.
-- On battery the screen goes off after 10 minutes idle; hold the button 2 s to power off.
+## Screen
 
-## Games
+**Pages:** all five readings as tiles → temperature → humidity → CO₂ → PM2.5 → PM10 → weather and clock (optional) → Settings.
 
-Seven of them, under Settings → Games: Robo Run, Bounce Ball, Highway, Sky Hop, Star Guard, Bubble Pop and
-Robo Sling. [See each one played, with its controls](games.md).
+- **Trend arrows** show when a reading is rising or falling.
+- **Status bar** hides after 30 seconds to give the readings the full screen.
+- **Pages** can turn by themselves.
+- **Night mode** dims or switches off the screen and the light.
+- **Number styles:** Classic, Bold, Mono, Segment, Dots.
+- **Screensavers:** Bounce, Cycle, Stars, Still, Clock.
 
-## Sensors
+| Status light | Meaning |
+|---|---|
+| Level colour | how good the reading on screen is |
+| Flashing red | CO₂ alert |
+| Purple | Settings |
+| Rainbow | installing an update |
 
-- Temperature compensated for the case's self-heating (the same model as stock).
-- PM2.5 calibration curve, CO₂ self-calibration and forced calibration to 420 ppm, adjustable
-  offsets. PM levels by China, US EPA or European thresholds.
-- History: hourly mean, min and max of every reading, 31 days, kept on flash.
+## Wi-Fi
+
+On the monitor: **Settings → Network**.
+
+| Option | How |
+|---|---|
+| **Join network** | pick a network, then slide to a character and lift to type it |
+| **Set up with phone** | scan the QR code, then enter the password on your phone |
+| **WPS** | press the button on your router |
+
+If the new network fails, the monitor goes back to the old one.
 
 ## HomeKit
 
-- Temperature, humidity, CO₂ (level, peak, alert), air quality (PM2.5 / PM10), battery.
-- Pairs with the code printed on the device (the web page shows the QR code, and so does the
-  screen while not paired: Settings → HomeKit → Show QR code).
-- Certified pairing through the board's Apple authentication chip, so no "Uncertified
-  Accessory" prompt. `tools/hap_pair_check.py HOST --code CODE` checks it without pairing.
+- **Shows** temperature, humidity, CO₂, air quality and battery.
+- **To pair:** scan the QR code under Settings → HomeKit → Show QR code, or on the web page. The code printed on the device works too.
+- **Certified:** it uses the board's own Apple MFi chip, so there is no "Uncertified Accessory" warning.
 
 ## Home Assistant
 
-- MQTT with discovery (Settings → MQTT).
-- Bluetooth proxy (ESPHome API on port 6053, found by Home Assistant by itself): forwards nearby
-  Bluetooth advertisements, and connects to up to 3 devices for integrations that need a
-  connection. Scans on USB power (optionally on battery too).
+- **Readings over MQTT:** enter your broker on the web page under Settings → MQTT. The sensors then appear by themselves.
+- **Bluetooth proxy:** Home Assistant finds it as an ESPHome device. It forwards nearby Bluetooth devices and can connect to three at a time. It runs on USB power, and on battery if you allow it.
 
 ## Web page
 
-`http://airmonitor-xxxx.local/`, three tabs:
+Open `http://airmonitor-xxxx.local/`.
 
-- **Overview**: readings with their levels (tap ⓘ for what they mean, tap a reading for its
-  history), outside weather, Wi-Fi, HomeKit QR code.
-- **Settings**: Wi-Fi, name, display, screensaver, sensors, battery, HomeKit, MQTT, Bluetooth
-  proxy, night mode, time zone, settings backup / restore, admin password.
-- **Status**: device, memory, FreeRTOS tasks, software update, install from file, restart.
+<img src="../assets/web-tour.gif" width="360" alt="The web page: readings, history graphs, settings and status">
 
-The JSON API is in `firmware/components/web/web.h`. With an admin password set, changes need
-HTTP basic auth (user `admin`).
+| Tab | What's there |
+|---|---|
+| **Overview** | readings, history graphs, weather, HomeKit QR code |
+| **Settings** | every setting, backup and restore, admin password |
+| **Status** | device health, updates, restart |
+
+Tap a reading for its history, or ⓘ for what the levels mean.
+
+## Sensors
+
+- **History:** 31 days of hourly average, lowest and highest values. It survives restarts.
+- **Temperature** is corrected for the heat of the device itself.
+- **CO₂** calibrates itself, or you can calibrate it by hand in fresh air (420 ppm).
+- **PM levels** follow Chinese, US or European limits.
+- **Offsets** let you fine-tune the readings.
+
+## Battery
+
+- The screen goes off after 10 idle minutes on battery.
+- Hold the button for 2 seconds to switch off.
+- The bolt icon means USB power. If the battery is low and not charging, the bolt disappears and the menu says so.
 
 ## Updates
 
-- **From releases:** the device checks this repository's latest release once a day and offers it
-  under Status → Software Update; Install downloads it, checks it and restarts into it.
-- **From a PC:** `python3 tools/ota_push.py HOST cgdn1-<version>.bin` (or upload the file on the
-  Status tab).
-- **Compressed:** since 0.3.1 the device downloads the release's `.bin.gz` (about a third
-  smaller) and unpacks it while writing the slot; the web upload and `ota_push.py` take it too.
-  The slot always holds the plain image, which the bootloader checks as before.
-- Two firmware slots: a failed or cut-off update never touches the running version. The device
-  only takes this firmware's images.
+The monitor checks for a new release once a day. To install it, open the web page: **Status → Software Update**.
 
-## Memory
+An update goes to a spare slot, so a failed one never touches the version that is running.
 
-Most task stacks live in PSRAM; calls that must run from internal RAM (flash, Wi-Fi, Bluetooth
-controller) are forwarded to two small workers. About 140 KB of internal RAM stays free with the
-Bluetooth proxy on.
+## Games
 
-The screen artwork (fonts, digit styles, icons, logo: 33 KB) is stored deflated in the app slot
-(6.6 KB, `tools/pack_assets.py` at build time) and unpacked into PSRAM at start-up.
+Seven of them, under Settings → Games. [See them all, with controls](games.md)
 
-## Partitions
+---
 
-The stock partition table and bootloader stay. The firmware uses the two app slots, stock's
-`nvs` (own namespaces) and unused space in the `test` partition for history. See
-[hardware.md](hardware.md) "Flash use".
+For developers: [memory, storage, API and update files](build.md#inside-the-firmware).
