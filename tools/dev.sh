@@ -7,6 +7,7 @@
 #   tools/dev.sh reader    build the flash-reader app + reader.ota.bin (for a no-open backup)
 #   tools/dev.sh image     assemble the 4 MB flash image the simulator boots
 #   tools/dev.sh sim       start the bridge + QEMU, open http://localhost:8080
+#   tools/dev.sh backuptool  build the web installer's backup tool
 #   tools/dev.sh dumptest [BASE]  rehearse the backup: boot the reader from a stock image's
 #                          inactive slot and check its flash dump byte-for-byte
 #   tools/dev.sh stock DUMP  run a 4 MB stock flash dump in the simulator instead (a copy;
@@ -165,6 +166,18 @@ cmd_reader() {
   echo "reader: $CACHE/$name.bin (slot image), $CACHE/$name.ota.bin (+CRC, for OTA push)"
 }
 
+cmd_backuptool() {
+  # The web installer's backup tool -> backup-tool.ota.bin (nothing personal in it: it reads the
+  # network and the relay from what the original firmware saved).
+  sync_src
+  rm -f "$CACHE/backup-tool-build/sdkconfig"
+  docker_run -e IDF_COMPONENT_MANAGER=0 -w /cache/src/backup-tool "$IDF_IMAGE" \
+    idf.py -B /cache/backup-tool-build -DSDKCONFIG=/cache/backup-tool-build/sdkconfig build
+  cp "$CACHE/backup-tool-build/cgdn1_backup.bin" "$CACHE/backup-tool.bin"
+  python3 -I "$SRC/tools/append_crc.py" "$CACHE/backup-tool.bin" "$CACHE/backup-tool.ota.bin"
+  echo "backup tool: $CACHE/backup-tool.ota.bin"
+}
+
 cmd_image() {
   # bootloader + partition table + app in ota_0, then a factory record at 0x3D2000 like
   # the one Qingping writes (0x5A, MAC, 0xA5, serial length/serial at 0x4A, lcd_id at 0x5D).
@@ -256,6 +269,7 @@ case "${1:-}" in
   qemu) cmd_qemu ;;
   fw) cmd_fw ;;
   reader) cmd_reader ;;
+  backuptool) cmd_backuptool ;;
   dumptest) shift; cmd_dumptest "$@" ;;
   image) sync_src; cmd_image ;;
   sim) shift; cmd_sim "$@" ;;

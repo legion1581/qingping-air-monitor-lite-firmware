@@ -5,12 +5,27 @@ No need to open the case. There are two ways:
 | | [Web installer](https://qingping-aqm-lite.robolegion.com/) | Linux PC (this page) |
 |---|---|---|
 | **Needs** | Chrome or Edge with Bluetooth, on Windows, Mac, Android or ChromeOS | Docker and Bluetooth |
-| **Backup** | after the install | before the install |
+| **Backup** | before the install | before the install |
+| **Checks the board** | yes | no, check it yourself |
 | **Status** | experimental | the original way |
 
-After the web installer, download both backup files from the monitor's web page, under
-**Status → Original Firmware**, before the first update: the update replaces the original firmware.
-During the install, the monitor sends its readings, hardware address and Wi-Fi name to the installer's
+## Is my monitor supported?
+
+See the firmware version on the monitor, under **Settings → About**, before you start:
+
+| Original firmware | Board | Supported |
+|---|---|---|
+| 4.8.5, 4.5.8, 4.3.4 | ESP32 | **yes** |
+| 4.2.1 | ESP32 + extra microcontroller | **no** |
+| any other | unknown | no |
+
+Our own monitor came with 4.8.5. The boards of the other versions come from [ivaschru's table](https://github.com/ivaschru/anything-to-esphome#readme).
+Both boards report hardware version `0001`, so that number doesn't help.
+
+The web installer checks this for you. Then its backup tool checks the board itself: the chip, the flash layout, and
+that the sensors and the touch strip answer the ESP32 directly. If anything is different, it installs nothing.
+
+During the web install, the monitor sends its readings, hardware address and Wi-Fi name to the installer's
 server, which doesn't keep these messages. The password never goes there. [How it is hosted](../web-flasher/server/README.md)
 
 # With a Linux PC
@@ -20,7 +35,7 @@ You need:
 - a Linux PC with **Docker** and **Bluetooth**, on the same 2.4 GHz network as the monitor
 - the monitor on **USB power**
 
-> ⚠️ Only for the board **without** the extra STM32 chip. Tested on one monitor, coming from firmware 4.8.5.
+> ⚠️ Only for the board **without** the extra microcontroller: [is my monitor supported?](#is-my-monitor-supported)
 
 ```sh
 git clone https://github.com/legion1581/qingping-air-monitor-lite-firmware

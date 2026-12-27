@@ -6,6 +6,9 @@
 #   tools/release.sh NOTES.md            build, check, then `gh release create v<version>`
 #   DRY_RUN=1 tools/release.sh NOTES.md  build and check only
 #
+# The web installer offers the newest release to everybody within 15 minutes. So first install the DRY_RUN
+# build from the original firmware in the emulator, all the way (web-flasher/).
+#
 # Assets: cgdn1-<version>.bin (what units download; also for the web page's file upload) and
 # cgdn1-<version>.ota.bin (with stock's CRC-32 trailer, for the first install from stock).
 # The version is firmware/CMakeLists.txt's PROJECT_VER; the tag must not exist yet.

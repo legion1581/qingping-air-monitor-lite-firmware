@@ -9,6 +9,8 @@
 | **Supported** | the board without an extra STM32 chip, such as `DANY_PB_MB_P3_ESP32_20220530` |
 | **Not supported** | the older board with an STM32, such as `DANY_PB_MB_D5_20200929` |
 
+To tell them apart without opening the case: [by firmware version](install.md#is-my-monitor-supported).
+
 The name is printed on the board. USB-C is for power only.
 
 ## Parts

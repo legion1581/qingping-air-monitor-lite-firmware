@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a6cff'/%3E%3Cpath d='M16 6v13m-6-6 6 6 6-6M8 25h16' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<title>Air Monitor Lite web installer</title>
+<title>Qingping Air Monitor Lite Web installer</title>
 <style>
 :root{--bg:#f3f3f7;--card:#fff;--fg:#17171c;--dim:#6b6b76;--line:#dcdce3;--ac:#0a6cff;--ok:#1f9d4d;--bad:#d1322b;--warn:#fff4d6;--warnfg:#6a4b00}
 @media(prefers-color-scheme:dark){:root{--bg:#111115;--card:#1c1c22;--fg:#f0f0f4;--dim:#9a9aa6;--line:#33333c;--ac:#4b93ff;--ok:#46c573;--bad:#ff6b63;--warn:#3a2e10;--warnfg:#ffdc8a}}
@@ -15,12 +15,13 @@ button{font:600 16px system-ui;border:0;border-radius:10px;padding:12px 20px;bac
 button.q{background:none;color:var(--ac);padding:12px 8px}
 #bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:12px 0}#bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .4s}
 #state{font-weight:600}.ok{color:var(--ok)}.bad{color:var(--bad)}pre{font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;margin:8px 0 0;color:var(--dim)}
-.hero{display:block;width:260px;height:auto;margin:0 auto 22px;filter:drop-shadow(0 14px 16px rgba(0,0,0,.28))}.n{color:var(--ac);margin-right:6px}section p:last-child{margin-bottom:0}button+div,button~p{margin-top:12px}
+.link{display:inline-block;font-weight:600;border-radius:10px;padding:12px 20px;background:var(--ac);color:#fff;text-decoration:none}.hero{display:block;width:260px;height:auto;margin:0 auto 22px;filter:drop-shadow(0 14px 16px rgba(0,0,0,.28))}.n{color:var(--ac);margin-right:6px}section p:last-child{margin-bottom:0}button+div,button~p{margin-top:12px}
 .two{display:flex;gap:18px;align-items:center;margin-bottom:12px}.two img{width:250px;height:auto;border-radius:12px;flex:none}ol{margin:0;padding-left:20px}@media(max-width:560px){.two{flex-direction:column;align-items:stretch}.two img{width:100%;max-width:320px;margin:0 auto}}
 a{color:var(--ac)}[hidden]{display:none!important}
+#checks p{margin:6px 0}#checks{margin-bottom:22px}
 </style></head><body><main>
 <img class="hero" src="device.webp" width="640" height="555" alt="Qingping Air Monitor Lite">
-<h1>Air Monitor Lite web installer</h1>
+<h1>Qingping Air Monitor Lite Web installer</h1>
 <p class="dim">Installs the custom firmware on a Qingping Air Monitor Lite (CGDN1) from your browser. No PC tools, no opening the case.</p>
 <p id="ver"></p>
 
@@ -30,7 +31,7 @@ a{color:var(--ac)}[hidden]{display:none!important}
 <li><b>Experimental.</b> A failed install can mean opening the case to recover the monitor.</li>
 <li>Only for boards <b>without</b> the extra STM32 chip. Tested with original firmware 4.8.5.</li>
 <li>It unlinks the monitor from Qingping's app, and can remove it from Apple Home.</li>
-<li>The backup is the last step. To make one first, use the <a href="https://github.com/legion1581/qingping-air-monitor-lite-firmware/blob/main/docs/install.md">Linux guide</a>.</li></ul>
+<li>Make the backup in step 4: it is your way back to the original firmware.</li></ul>
 <label class="ck"><input type="checkbox" id="agree"><span>I understand the risk</span></label></section>
 
 <section><h2><span class="n">Step 1</span> Plug it in</h2>
@@ -50,15 +51,22 @@ a{color:var(--ac)}[hidden]{display:none!important}
 <li><b>Wait for the large Wi-Fi icon</b>, about 10 seconds more.</li></ol></div>
 <p class="dim">Don't skip this: without the Wi-Fi icon the monitor connects but ignores the settings.</p></section>
 
-<section><h2><span class="n">Step 4</span> Install</h2>
-<p>Press the button and choose <b>Qingping Air Monitor Lite</b>. Keep this page open. It takes one to two minutes.</p>
-<button id="go" disabled>Connect and install</button><button id="retry" class="q" hidden>Send again</button>
+<section id="s4"><h2><span class="n">Step 4</span> Check and back up</h2>
+<p>Press the button and choose <b>Qingping Air Monitor Lite</b>. Keep this page open. First it checks that your monitor is supported. Then the monitor starts a small backup tool: its screen stays dark and the light is green.</p>
+<button id="go" disabled>Connect and check</button>
 <div id="prog" hidden><div id="bar"><i></i></div><p id="state" role="status" aria-live="polite"></p>
-<details><summary>Log</summary><pre id="log"></pre></details></div>
-<p id="done" class="ok" hidden><b>Installed.</b> The monitor restarts by itself and shows the RoboLegion logo.</p></section>
+<div id="checks" hidden><p id="k1"></p><p id="k2"></p><p id="k3"></p><p id="k4"></p></div>
+<div id="files" hidden><p><a id="open" class="link" target="_blank" rel="noopener">Open the backup page</a></p>
+<p>Download both files there. This device must be on the same Wi-Fi as the monitor. The files come straight from the monitor, never through this site.</p>
+<p><span id="f1">◻</span> Full flash &nbsp; <span id="f2">◻</span> eFuses</p>
+<p class="dim">Keep them private: they hold the monitor's keys and your Wi-Fi password.</p>
+<label class="ck"><input type="checkbox" id="skip"><span>Install without a backup (not recommended)</span></label></div>
+<button id="retry" class="q" hidden>Send again</button>
+<details><summary>Log</summary><pre id="log"></pre></details></div></section>
 
-<section><h2><span class="n">Step 5</span> Back up</h2><ul>
-<li>Open the monitor's web page. The address is on the monitor, under <b>Settings → Network</b>. If it isn't on your Wi-Fi, use <b>Join network</b> there.</li>
-<li>On that page, open <b>Status → Original Firmware</b> and download both files.</li>
-<li>Do this before the first update: it replaces the original firmware.</li></ul></section>
+<section id="s5"><h2><span class="n">Step 5</span> Install</h2>
+<p>The monitor returns to the original firmware, then installs the new one. It takes about two minutes.</p>
+<button id="next" disabled>Install</button>
+<div id="done" hidden><p class="ok"><b>Installed.</b> The monitor restarts by itself and shows the RoboLegion logo.</p>
+<p>Its web page address is on the monitor, under <b>Settings → Network</b>. If it isn't on your Wi-Fi, use <b>Join network</b> there.</p></div></section>
 </main><script src="flasher.js"></script></body></html>

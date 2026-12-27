@@ -1,5 +1,5 @@
 // Web installer: sets the original firmware up over Web Bluetooth (Wi-Fi + MQTT server), then sends the
-// type-23 update message through an MQTT relay. The monitor downloads the image itself over HTTPS.
+// type-23 update message through an MQTT relay. First for the backup tool (backup-tool/), then for the firmware. The monitor downloads the image itself over HTTPS.
 // The image URL must answer directly: the original firmware's updater fails on redirects (tested on
 // 4.8.5), so a GitHub release link does not work. It takes URLs of up to 127 characters.
 "use strict";
@@ -10,7 +10,11 @@ const RELAYS = [
   { name: "HiveMQ (broker.hivemq.com)", host: "broker.hivemq.com", port: 1883, ws: "wss://broker.hivemq.com:8884/mqtt" },
   { name: "Mosquitto (test.mosquitto.org)", host: "test.mosquitto.org", port: 1883, ws: "wss://test.mosquitto.org:8081/mqtt" },
 ];
-const TESTED = ["4.8.5"];
+// Original firmware -> board. The older board has an extra microcontroller, and our firmware can't work on it.
+// Both boards call themselves hardware "0001", so only the firmware version tells them apart from outside.
+// 4.2.1, 4.3.4 and 4.5.8: https://github.com/ivaschru/anything-to-esphome. 4.8.5: our own unit.
+// Anything else is refused. The backup tool then checks the board itself (checkBoard).
+const SUPPORTED = ["4.8.5", "4.5.8", "4.3.4"], OTHER_BOARD = /^4\.2\./;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let image = null, session = null, busy = false;
@@ -95,23 +99,29 @@ function order() {
   if (!session || session.finished) return;
   session.tries++; session.last = Date.now();
   log(`update order ${session.tries}`);
-  session.mqtt.publish(session.down, JSON.stringify({ type: "23", url: image.url, ota_type: 1 }));
+  session.mqtt.publish(session.down, JSON.stringify({ type: "23", url: session.phase === "tool" ? image.backup : image.url, ota_type: 1 }));
 }
 function onMessage(text) {
   let m; try { m = JSON.parse(text); } catch { return; }
   const s = session; if (!s || s.finished) return;
+  if (m.type === "backup") return onBackup(m);
+  if (s.phase === "backup") {   // the original firmware talks again: either it hasn't restarted yet, or the tool gave up
+    if (Date.now() - s.start > 60000) finish("The monitor is back on the original firmware. Press Send again to restart the backup.", "bad", true);
+    return;
+  }
   const first = !s.seen; s.seen = Date.now();
   // the original firmware reports about once a minute: still talking long after the last progress = stuck
   if (String(m.type) !== "24" && s.percent >= 95 && s.seen - s.moved > 45000) return stalled();
   if (String(m.type) !== "24") log("monitor: message type " + m.type + (m.sw_version ? ", firmware " + m.sw_version : ""));
   if (m.sw_version && !s.version) {
     s.version = m.sw_version;
-    if (!TESTED.includes(m.sw_version) &&
-        !confirm(`This monitor runs firmware ${m.sw_version}. The installer was only tested with ${TESTED.join(", ")}. Continue anyway?`)) {
-      return finish("Stopped. Nothing was changed on the monitor's firmware.", "bad");
-    }
+    const v = m.sw_version, bad = (why) => { tick("k1", false, `Original firmware ${v}`); finish(why + " Nothing was installed.", "bad"); };
+    if (OTHER_BOARD.test(v)) return bad(`Not supported: firmware ${v} belongs to the older board with an extra microcontroller.`);
+    // without the backup tool there is no board check: then only the version we run ourselves
+    if (!SUPPORTED.includes(v) || (s.phase !== "tool" && !s.board && v !== "4.8.5")) return bad(`Firmware ${v} is unknown to this installer, so it stops here to be safe.`);
+    tick("k1", true, `Original firmware ${v}`);
   }
-  if (first) say("The monitor is online. Starting the update…");
+  if (first) say(s.phase === "tool" ? "The monitor is online. Sending the backup tool…" : "The monitor is online. Starting the install…");
   if (s.version && !s.tries) order();
   if (String(m.type) === "24") {
     if (m.status === "failed") {
@@ -120,11 +130,59 @@ function onMessage(text) {
       else finish("The download failed three times. Restart the monitor, then press Send again.", "bad", true);
     } else if (typeof m.percent === "number") {
       s.percent = m.percent; s.moved = Date.now(); bar(m.percent);
-      if (m.percent >= 100) finish("Done. The monitor is restarting.", "ok");
+      if (m.percent >= 100) written();
       else if (m.percent >= 95) say("Almost done. The monitor restarts by itself in a moment…");
-      else say(`Installing: ${m.percent} %. Keep the monitor plugged in.`);
-    } else if (m.status === "success") { bar(100); finish("Done. The monitor is restarting.", "ok"); }
+      else say(`${s.phase === "tool" ? "Sending the backup tool" : "Installing"}: ${m.percent} %. Keep the monitor plugged in.`);
+    } else if (m.status === "success") written();
   }
+}
+// the download is complete and checked: the monitor restarts into it
+function written() {
+  bar(100);
+  if (session.phase === "install") return finish("Done. The monitor is restarting.", "ok");
+  Object.assign(session, { phase: "backup", start: Date.now(), tool: 0 });
+  say("The monitor is starting the backup tool…");
+}
+// ---- the backup tool
+function onBackup(m) {
+  const s = session;
+  if (s.phase === "install") {   // it missed our "done"
+    if (!s.tries) s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
+    return;
+  }
+  if (!/^http:\/\/\d+\.\d+\.\d+\.\d+\/[0-9a-f]{16}\/$/.test(m.url)) return;
+  if (!s.tool) {
+    s.phase = "backup"; bar(100);
+    if (!checkBoard(m)) {
+      s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
+      return finish("This board is not the one the firmware is made for. Nothing was installed. The monitor returns to the original firmware.", "bad");
+    }
+    say("This monitor is supported. Now download both backup files.");
+  }
+  s.tool = Date.now(); $("open").href = m.url; $("files").hidden = false;
+  $("f1").textContent = m.got & 1 ? "✅" : "◻"; $("f2").textContent = m.got & 2 ? "✅" : "◻";
+  if (m.got === 3 && s.got !== 3) say("Both files are sent. Check that they are on this device, then go to step 5.");
+  s.got = m.got; allow();
+}
+// Install opens only after the board check, and with both files or the explicit "without a backup"
+function allow() { const s = session; $("next").disabled = !(s && !s.finished && s.phase === "backup" && s.board && (s.got === 3 || $("skip").checked)); }
+function tick(id, ok, text) { $("checks").hidden = false; $(id).textContent = (ok ? "✅ " : "❌ ") + text; }
+function checkBoard(m) {
+  const flash = m.flash === 4 && m.parts === 1, direct = m.i2c === 7;
+  const chip = Number.isInteger(m.rev) && Number.isInteger(m.pkg), same = m.rev === 1 && m.pkg === 3;
+  tick("k2", chip, `Chip ESP32, revision ${m.rev}, package ${m.pkg}` + (chip && !same ? " (not tested yet)" : ""));
+  tick("k3", flash, flash ? "Flash 4 MB, expected layout" : "Flash size or layout is different");
+  tick("k4", direct, direct ? "Sensors and touch strip answer directly: no extra microcontroller" : "Sensors or touch strip don't answer: another board, or a fault");
+  session.board = chip && flash && direct &&
+    (same || confirm(`The board looks right, but its chip (revision ${m.rev}, package ${m.pkg}) was never tested with this firmware. Continue anyway?`));
+  return session.board;
+}
+function next() {
+  const s = session;
+  $("next").disabled = true; $("files").hidden = true; $("s5").append($("prog")); bar(0);
+  Object.assign(s, { phase: "install", tries: 0, fails: 0, percent: undefined, moved: 0, seen: 0, start: Date.now(), hinted: true });
+  s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
+  say("The monitor is returning to the original firmware…");
 }
 function finish(text, cls, again) {
   session.finished = true; clearInterval(session.timer); say(text, cls);
@@ -135,8 +193,17 @@ function finish(text, cls, again) {
 function watch() {
   const s = session, now = Date.now();
   if (s.finished) return;
+  // phones and hidden tabs pause this page: that time doesn't count for the timeouts
+  const gap = now - (s.tick || now); s.tick = now;
+  if (gap > 5000) for (const k of ["tool", "start", "seen", "moved", "last"]) if (s[k]) s[k] += gap;
+  if (s.phase === "backup") {
+    if (s.tool ? now - s.tool > 60000 : now - s.start > 180000)
+      finish("The backup tool doesn't answer. Restart the monitor: it returns to the original firmware. Wait until it is on Wi-Fi, then press Send again.", "bad", true);
+    return;
+  }
   if (!s.seen && now - s.start > 300000)
-    finish("The monitor didn't come online. Check the Wi-Fi name and password, put it in pairing mode again and retry.", "bad");
+    s.version ? finish("The monitor didn't come back. Restart it, wait until it is on Wi-Fi, then press Send again.", "bad", true)
+      : finish("The monitor didn't come online. Check the Wi-Fi name and password, put it in pairing mode again and retry.", "bad");
   else if (!s.seen && now - s.start > 45000 && !s.hinted) {
     s.hinted = true; say("Still waiting. Did the large Wi-Fi icon show before you connected? If not, reload this page and hold the strip first. If it did, restart the monitor and keep this page open.");
   }
@@ -144,14 +211,14 @@ function watch() {
   else if (s.seen && !s.tries && now - s.seen > 15000) order();
   else if (s.tries && s.percent === undefined && now - s.last > 15000 && s.tries < 6) order();
   // it never reports 100 %: after the last part it just restarts into the new firmware and goes quiet
-  else if (s.percent >= 95) { if (now - s.seen > 75000) { bar(100); finish("Done. The monitor has restarted.", "ok"); } }
+  else if (s.percent >= 95) { if (now - s.seen > 75000) written(); }
   else if (s.moved && now - s.moved > 60000) stalled();
 }
 function stalled() {
   finish(`The download stopped at ${session.percent} %. Restart the monitor, wait until it is on Wi-Fi and press Send again.`, "bad", true);
 }
 async function install() {
-  busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("retry").hidden = true; bar(0);
+  busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("retry").hidden = true; $("files").hidden = true; $("checks").hidden = true; for (const k of ["k1", "k2", "k3", "k4"]) $(k).textContent = ""; $("next").disabled = true; $("s4").append($("prog")); bar(0);
   if (session) session.mqtt.close();
   session = null;
   try {
@@ -163,11 +230,11 @@ async function install() {
     const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
     const id = hex(rnd(12)), relay = RELAYS[$("relay").value];
     const s = { relay, id: "am" + id, user: id, key: hex(rnd(6)), token: rnd(16), down: `aml/${id}/d`, up: `aml/${id}/u`,
-                ssid: $("ssid").value, pass: $("pass").value, tries: 0, fails: 0, start: Date.now() };
+                phase: image.backup ? "tool" : "install", ssid: $("ssid").value, pass: $("pass").value, tries: 0, fails: 0, start: Date.now() };
     say("Connecting to the relay server…");
     s.mqtt = new Mqtt(relay.ws, onMessage);
     s.mqtt.onclose = async () => {   // a dropped browser connection doesn't stop the monitor's download
-      for (let i = 0; i < 10 && !s.finished; i++) {
+      for (let i = 0; i < 300 && !s.finished; i++) {
         log("relay connection lost, reconnecting"); await sleep(2000);
         try { await s.mqtt.open("pg" + hex(rnd(6)), s.up, s.user); return; } catch (e) { log(e.message); }
       }
@@ -187,8 +254,10 @@ async function install() {
   }
 }
 function again() {
+  if (session.phase === "backup") session.phase = "tool";
+  $("files").hidden = true; $("next").disabled = true;
   Object.assign(session, { finished: false, fails: 0, tries: 0, percent: undefined, moved: 0, start: Date.now(), seen: Date.now() });
-  busy = true; ready(); $("retry").hidden = true; bar(0); say("Sending the update again…");
+  busy = true; ready(); $("retry").hidden = true; bar(0); say("Sending it again…");
   order(); session.timer = setInterval(watch, 1000);
 }
 
@@ -197,7 +266,7 @@ function again() {
   // For tests on this computer only: a link to the public page can never swap the firmware or the relay.
   if (["localhost", "127.0.0.1"].includes(location.hostname)) {
     const q = new URLSearchParams(location.search);
-    if (q.get("image")) image = { url: q.get("image"), version: "test" };
+    if (q.get("image")) image = { url: q.get("image"), version: "test", backup: q.get("backup") };
     if (q.get("ws")) RELAYS.unshift({ name: "test", host: q.get("host"), port: +q.get("port"), ws: q.get("ws") });
   }
   let m = {};
@@ -208,10 +277,10 @@ function again() {
   }
   RELAYS.forEach((r, i) => $("relay").add(new Option(r.name, i)));
   for (const id of ["agree", "ssid", "pass"]) $(id).addEventListener("input", ready);
-  $("go").onclick = install; $("retry").onclick = again;
+  $("go").onclick = install; $("retry").onclick = again; $("next").onclick = next; $("skip").onchange = allow;
   if (!image) {
     try {
-      image = { url: new URL(m.file, location.href).href, version: m.version };
+      image = { url: new URL(m.file, location.href).href, version: m.version, backup: m.backup && new URL(m.backup, location.href).href };
       if (image.url.length > 127) throw new Error("image address too long");
     } catch { $("ver").textContent = "The firmware file is missing."; return; }
   }
@@ -221,7 +290,8 @@ function again() {
     a.href = "https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases/tag/v" + image.version; a.textContent = "What's new";
     const b = document.createElement("b"); b.textContent = "version " + image.version;
     v.append("This will install ", b, ", the latest release. ", a);
-    $("go").textContent = "Connect and install " + image.version;
+    $("next").textContent = "Install " + image.version;
   } else v.textContent = "Version " + image.version + ".";
+  if (!image.backup) $("go").textContent = "Connect and install " + image.version;
   ready();
 })();
