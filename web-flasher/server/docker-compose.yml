@@ -7,8 +7,23 @@ services:
     read_only: true
     tmpfs: [/var/cache/nginx, /run]
     ports: ["127.0.0.1:8092:80"]
-    volumes: ["./site:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    volumes: ["./site:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro", "./log:/var/log/aqm"]
     mem_limit: 64m
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
+  stats:
+    image: python:3.13-alpine
+    container_name: aqm-lite-stats
+    restart: always
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    user: "100:101"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["python3", "-IB", "/app/stats.py"]
+    ports: ["127.0.0.1:8094:8000"]
+    volumes: ["./stats:/app:ro", "./data:/data", "./log:/log", "./site:/site:ro"]
+    mem_limit: 96m
     logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
   updater:
     image: curlimages/curl:latest

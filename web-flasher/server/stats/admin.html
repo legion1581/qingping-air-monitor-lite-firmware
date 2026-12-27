@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<title>Installer stats</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f3f7;--card:#fff;--fg:#191919;--dim:#666;--line:#e2e2e8;--s1:#257de0;--ok:#1f8a45;--bad:#c62f28;--warn:#8a5a00}
+@media(prefers-color-scheme:dark){:root{--bg:#101013;--card:#191919;--fg:#efefef;--dim:#9c9c9c;--line:#323238;--s1:#338ced;--ok:#46c573;--bad:#ff7b73;--warn:#f0b64a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 60px}h1{font-size:24px;margin:0}h2{font-size:16px;margin:0 0 12px}.dim{color:var(--dim)}
+header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}#status{margin:8px 0 16px}
+.seg{display:flex;gap:4px}.seg button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer}.seg button[aria-pressed=true]{border-color:var(--s1);box-shadow:inset 0 0 0 1px var(--s1);font-weight:600}
+section{background:var(--card);border-radius:12px;padding:16px 18px;margin:0 0 14px;overflow-x:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}.tiles div{background:var(--card);border-radius:12px;padding:14px 16px}.tiles b{display:block;font-size:30px;line-height:1.15;font-weight:650}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 14px;align-items:start}
+table{border-collapse:collapse;width:100%}th{font-weight:500;color:var(--dim);text-align:left}th,td{padding:6px 14px 6px 0;border-top:1px solid var(--line);white-space:nowrap}tr:first-child th{border-top:0}.r{text-align:right;font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:170px 1fr 90px;gap:10px;align-items:center;margin:7px 0}.row i{display:block;height:14px;background:var(--s1);border-radius:0 4px 4px 0;min-width:0}
+#chart{position:relative}#tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;box-shadow:0 4px 14px #0003;white-space:nowrap;font-size:13px}
+svg{display:block;width:100%;height:190px}svg text{fill:var(--dim);font-size:12px}summary{cursor:pointer;color:var(--dim);margin-top:10px}[hidden]{display:none!important}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}label{display:flex;gap:8px;align-items:flex-start}
+</style></head><body><main>
+<header><h1>Installer stats</h1><div class="seg" id="range"><button data-d="7">7 days</button><button data-d="30">30 days</button><button data-d="0">All</button></div></header>
+<p id="status" class="dim">Loading…</p>
+<div class="tiles" id="tiles"></div>
+<section><h2>In progress now</h2><div id="now"></div></section>
+<section><h2>Installed per day</h2><div id="chart"><svg id="svg" role="img" aria-label="Finished installs per day"></svg><div id="tip" hidden></div></div><details><summary>All numbers per day (UTC)</summary><div id="daily"></div></details></section>
+<div class="two"><section><h2>How far installs get</h2><div id="funnel"></div></section>
+<section><h2>Why they stopped</h2><div id="why"></div></section></div>
+<section><h2>Original firmware found</h2><div id="original"></div></section>
+<div class="two"><section><h2>Version installed</h2><div id="target"></div></section><section><h2>Chips found</h2><div id="chips"></div></section>
+<section><h2>Downloads from this site</h2><div id="files"></div></section><section><h2>Browsers of page visits</h2><div id="browsers"></div></section></div>
+<section><h2>Downloads on GitHub, all time</h2><div id="github"></div><p class="dim">.bin.gz is what a monitor fetches when it updates itself. The .ota.bin files include this site's own copy.</p></section>
+<section><h2>Last 50 installs</h2><div id="runs"></div></section>
+<section><label><input type="checkbox" id="nostat"><span>Don't count installs and visits from this browser<br><span class="dim">For your own tests. Files your monitor downloads still count.</span></span></label></section>
+</main><script>
+"use strict";
+const $=(i)=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const WHY={firmware:"Unsupported original firmware",board:"Different board",'part-silent':"A sensor or the touch strip didn't answer",cancelled:"Cancelled on the monitor",download:"Download failed 3 times",stalled:"Download stopped",'never-online':"Never came online (Wi-Fi?)",'not-back':"Didn't come back after the restart",'tool-silent':"Backup tool stopped answering",'tool-gone':"Left the backup tool",'not-chosen':"No monitor chosen in the list",bluetooth:"Bluetooth setup failed",relay:"Relay not reachable"};
+const STEP={connect:"waiting for Wi-Fi",online:"sending the backup tool",board:"at the backup",backup:"backup saved, install not started",install:"installing"};
+const STATE={installed:["✓ installed","ok"],refused:["⊘ refused","warn"],failed:["✕ failed","bad"],left:["left the page","dim"],running:["● in progress",""]};
+const when=(t)=>new Date(t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
+function table(id,head,rows,num=[]){const b=$(id);if(!rows.length)return b.replaceChildren(el("p","Nothing yet.","dim"));const t=el("table"),h=el("tr");head.forEach((x,i)=>h.append(el("th",x,num.includes(i)?"r":"")));t.append(h);
+for(const r of rows){const tr=el("tr");r.forEach((x,i)=>{const a=Array.isArray(x);tr.append(el("td",a?x[0]:x??"",(a?x[1]+" ":"")+(num.includes(i)?"r":"")))});t.append(tr)}b.replaceChildren(t)}
+const NS="http://www.w3.org/2000/svg";let last=null,days=30;
+function chart(D){const s=$("svg"),W=s.clientWidth||900,H=190,L=30,B=24,T=10,max=Math.max(1,...D.map((d)=>d[4])),step=Math.max(1,Math.ceil(max/4)),top=Math.ceil(max/step)*step,y=(v)=>T+(H-T-B)*(1-v/top),w=(W-L)/D.length;
+s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.replaceChildren();const n=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;s.append(e);return e};
+for(let v=0;v<=top;v+=step){n("line",{x1:L,x2:W,y1:y(v),y2:y(v),stroke:"var(--line)"});n("text",{x:L-8,y:y(v)+4,"text-anchor":"end"},v)}
+const every=Math.ceil(D.length/Math.max(2,Math.floor(W/90)));
+D.forEach((d,i)=>{const x=L+i*w,bw=Math.min(24,Math.max(1,w-2)),bx=x+(w-bw)/2,h=y(0)-y(d[4]),r=Math.min(4,bw/2,h);if(h)n("path",{d:`M${bx} ${y(0)}V${y(d[4])+r}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V${y(0)}z`,fill:"var(--s1)"});
+if(i%every===0)n("text",{x:x+w/2,y:H-6,"text-anchor":"middle"},d[0].slice(5));
+const hit=n("rect",{x,y:0,width:w,height:H,fill:"transparent"});hit.onpointerenter=()=>{const p=$("tip");p.replaceChildren(el("b",d[0]));for(const[a,b]of[["Installed",4],["Backups",3],["Connected",2],["Page visits",1]])p.append(el("div",`${a}: ${d[b]}`));p.hidden=false;p.style.left=Math.max(0,Math.min(W-p.offsetWidth,x+w/2-p.offsetWidth/2))+"px";p.style.top="0"};hit.onpointerleave=()=>$("tip").hidden=true})}
+function show(d){last=d;const t=d.totals,pc=(a,b)=>b?Math.round(100*a/b)+" %":"–";
+$("status").replaceChildren(el("span",`Offering ${d.offering||"?"} `),d.latest?el("span",d.latest===d.offering?"✓ the latest release":`⚠ GitHub has ${d.latest}`,d.latest===d.offering?"ok":"warn"):el("span","(latest release not checked yet)"),el("span"," · "),el("span",d.relay?"✓ relay is running":"✕ relay is down",d.relay?"ok":"bad"),el("span",` · counting since ${when(d.since)} · updated ${new Date(d.now*1000).toLocaleTimeString()}`));
+$("tiles").replaceChildren(...[["Page visits",t.opens],["Monitors connected",t.connected],["Backups saved",t.backups],["Installed",t.installed,t.connected?pc(t.installed,t.connected)+" of connected":""],["Failed",t.failed],["Refused as unsupported",t.refused]].map(([a,b,c])=>{const e=el("div");e.append(el("span",a,"dim"),el("b",b));if(c)e.append(el("span",c,"dim"));return e}));
+const R=d.runs.filter((r)=>r.state==="running");R.length?table("now",["Started","Step","Original","Browser"],R.map((r)=>[when(r.start),STEP[r.end]||r.end,r.v||"not reported",r.b])):$("now").replaceChildren(el("p","Nobody is installing right now.","dim"));
+chart(d.daily);table("daily",["Day","Page visits","Connected","Backups","Installed"],[...d.daily].reverse(),[1,2,3,4]);
+const m=d.funnel[0][1];$("funnel").replaceChildren(...d.funnel.map(([a,b])=>{const e=el("div",null,"row"),w=el("span"),i=el("i");i.style.width=(m?100*b/m:0)+"%";w.append(i);e.append(el("span",a),w,el("span",`${b}  (${pc(b,m)})`,"r"));return e}));
+table("why",["Reason","Times"],d.why.map(([a,b])=>[WHY[a]||a,b]),[1]);
+table("original",["Version","Monitors","Installed","Refused","Failed","Left","In progress"],d.original.map(([v,x])=>[v,x.n,x.installed,x.refused,x.failed,x.left,x.running]),[1,2,3,4,5,6]);
+table("target",["Version","Installs"],d.target,[1]);table("chips",["Chip","Monitors"],d.chips.map(([a,b])=>[a.replace(/r(\d+)p(\d+)/,"Revision $1, package $2"),b]),[1]);
+table("files",["File","Complete","Broken off"],d.files,[1,2]);table("browsers",["Browser","Visits"],d.browsers,[1]);table("github",["Release","File","Downloads"],d.github,[2]);
+table("runs",["Started","Original","Installed version","Chip","Result","Reason","Browser"],d.runs.map((r)=>[when(r.start),r.v||"–",r.state==="installed"?r.t:"–",r.c||"–",STATE[r.state],r.r?WHY[r.r]||r.r:r.state==="left"?"last: "+(STEP[r.end]||r.end):"",r.b]))}
+async function load(){for(const b of $("range").children)b.setAttribute("aria-pressed",+b.dataset.d===days);try{const r=await fetch("/admin/data?days="+days,{cache:"no-store"});if(!r.ok)throw new Error("the server answered "+r.status);show(await r.json())}catch(e){$("status").textContent="Can't load the numbers: "+e.message;$("status").className="bad";return}$("status").className="dim"}
+$("range").onclick=(e)=>{if(e.target.dataset.d){days=+e.target.dataset.d;load()}};
+$("nostat").checked=!!localStorage.getItem("nostat");$("nostat").onchange=(e)=>e.target.checked?localStorage.setItem("nostat","1"):localStorage.removeItem("nostat");
+addEventListener("resize",()=>last&&chart(last.daily));setInterval(()=>document.hidden||load(),15000);load();
+</script></body></html>

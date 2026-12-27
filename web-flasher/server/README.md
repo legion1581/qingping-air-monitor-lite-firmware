@@ -17,3 +17,17 @@ The web server in front needs HTTPS, `/` to 8092 and, with the relay, `/mqtt` (W
 `"backup":"backup-tool-0.3.24.ota.bin"` adds the check and backup step. Every release contains it (`tools/release.sh`); to build only
 the tool: `tools/dev.sh backuptool`. The updater keeps the newest two of each file. Without it the page only accepts firmware 4.8.5.
 The firmware's address must answer directly (no redirect) and be at most 127 characters.
+
+## Statistics
+
+`stats` counts installs: the page reports each step to `/stat`, and nginx logs every firmware download without the address.
+`/admin` shows the numbers. The service itself has no login, so the web server in front must ask for a password:
+
+    mkdir -p stats data log; touch log/downloads.log; chown -R 100:101 data log    # stats/ = stats.py, admin.html
+    htpasswd -cB admin.htpasswd admin
+
+    ProxyPass /stat  http://127.0.0.1:8094/stat
+    ProxyPass /admin http://127.0.0.1:8094/admin
+    <Location "/admin"> AuthType Basic, AuthUserFile …/admin.htpasswd, Require user admin </Location>
+
+The numbers are in `data/stats.db` (SQLite).

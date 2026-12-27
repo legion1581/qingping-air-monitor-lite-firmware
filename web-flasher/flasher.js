@@ -23,6 +23,13 @@ let image = null, session = null, busy = false;
 function log(s) { $("log").textContent += new Date().toTimeString().slice(0, 8) + " " + s + "\n"; $("log").scrollTop = 1e9; }
 function say(s, cls = "") { $("state").textContent = s; $("state").className = cls; log(s); }
 function bar(p) { $("bar").firstElementChild.style.width = p + "%"; }
+// Anonymous counts for the site's owner: the step, versions, chip and error code, under a random number per install.
+let statUrl = ["localhost", "127.0.0.1"].includes(location.hostname) ? null : "/stat";
+const newId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
+let run = newId();
+function stat(e, more = {}) {
+  try { if (statUrl && !localStorage.getItem("nostat")) navigator.sendBeacon(statUrl, JSON.stringify({ s: run, e, ...more })); } catch { /* never in the way of an install */ }
+}
 function ready() { $("go").disabled = busy || !image || !navigator.bluetooth || !$("agree").checked || !$("ssid").value; }
 
 // ---- MQTT 3.1.1 over WebSocket, QoS 0, only what is needed
@@ -106,7 +113,7 @@ function onMessage(text) {
   const s = session; if (!s || s.finished) return;
   if (m.type === "backup") return onBackup(m);
   if (s.phase === "backup") {   // the original firmware talks again: either it hasn't restarted yet, or the tool gave up
-    if (Date.now() - s.start > 60000) finish("The monitor is back on the original firmware. Press Send again to restart the backup.", "bad", true);
+    if (Date.now() - s.start > 60000) finish("The monitor is back on the original firmware. Press Send again to restart the backup.", "bad", true, "tool-gone");
     return;
   }
   const first = !s.seen; s.seen = Date.now();
@@ -114,8 +121,8 @@ function onMessage(text) {
   if (String(m.type) !== "24" && s.percent >= 95 && s.seen - s.moved > 45000) return stalled();
   if (String(m.type) !== "24") log("monitor: message type " + m.type + (m.sw_version ? ", firmware " + m.sw_version : ""));
   if (m.sw_version && !s.version) {
-    s.version = m.sw_version;
-    const v = m.sw_version, bad = (why) => { tick("k1", false, `Original firmware ${v}`); finish(why + " Nothing was installed.", "bad"); };
+    s.version = m.sw_version; stat("online", { v: s.version });
+    const v = m.sw_version, bad = (why) => { tick("k1", false, `Original firmware ${v}`); finish(why + " Nothing was installed.", "bad", false, "firmware"); };
     if (OTHER_BOARD.test(v)) return bad(`Not supported: firmware ${v} belongs to the older board with an extra microcontroller.`);
     // without the backup tool there is no board check: then only the version we run ourselves
     if (!SUPPORTED.includes(v) || (s.phase !== "tool" && !s.board && v !== "4.8.5")) return bad(`Firmware ${v} is unknown to this installer, so it stops here to be safe.`);
@@ -127,7 +134,7 @@ function onMessage(text) {
     if (m.status === "failed") {
       s.fails++; log("update failed, error " + m.error_code);
       if (s.fails < 3) { say("The download failed. Trying again…"); setTimeout(order, 5000); }
-      else finish("The download failed three times. Restart the monitor, then press Send again.", "bad", true);
+      else finish("The download failed three times. Restart the monitor, then press Send again.", "bad", true, "download");
     } else if (typeof m.percent === "number") {
       s.percent = m.percent; s.moved = Date.now(); bar(m.percent);
       if (m.percent >= 100) written();
@@ -152,7 +159,7 @@ function onBackup(m) {
     if (!s.tries) s.mqtt.publish(s.down, INSTALL_NEXT);
     return;
   }
-  if (m.bye) return finish("Cancelled on the monitor. Nothing was installed, and it returns to the original firmware. To try again, wait a minute and press Send again.", "bad", true);
+  if (m.bye) return finish("Cancelled on the monitor. Nothing was installed, and it returns to the original firmware. To try again, wait a minute and press Send again.", "bad", true, "cancelled");
   if (!/^http:\/\/\d+\.\d+\.\d+\.\d+\/[0-9a-f]{16}\/$/.test(m.url)) return;
   if (!s.tool) { s.phase = "backup"; s.checking = Date.now(); s.board = false; s.got = 0; bar(100); }
   s.tool = Date.now();
@@ -162,12 +169,13 @@ function onBackup(m) {
       if (Date.now() - s.checking < 40000) return say(`Checking the board: waiting for the ${missing(m)}…`);
       log(`check failed: i2c ${m.i2c}, rounds ${m.tries}, lines low ${m.low}`);
       s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
-      return finish(`The ${missing(m)} didn't answer, so this page can't confirm that your monitor is supported. Nothing was installed, and the monitor returns to the original firmware. Wait a minute, then press Send again. If it fails again, your monitor may have the other board.`, "bad", true);
+      return finish(`The ${missing(m)} didn't answer, so this page can't confirm that your monitor is supported. Nothing was installed, and the monitor returns to the original firmware. Wait a minute, then press Send again. If it fails again, your monitor may have the other board.`, "bad", true, "part-silent");
     }
     if (!verdict) {
       s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
-      return finish("This board is not the one the firmware is made for. Nothing was installed. The monitor returns to the original firmware.", "bad");
+      return finish("This board is not the one the firmware is made for. Nothing was installed. The monitor returns to the original firmware.", "bad", false, "board");
     }
+    stat("board", { c: `r${m.rev}p${m.pkg}` });
     say("This monitor is supported. Now save the backup.");
   }
   s.zip = m.url; $("files").hidden = false;
@@ -176,7 +184,7 @@ function onBackup(m) {
 }
 function saved() {
   if (session.got === 3) return;
-  session.got = 3; $("f1").textContent = "✅ Backup saved"; $("alt").hidden = true;
+  session.got = 3; stat("backup"); $("f1").textContent = "✅ Backup saved"; $("alt").hidden = true;
   say("Backup saved: cgdn1-backup.zip is in your downloads. Go to step 5."); allow();
 }
 // Straight from the monitor into this page. An https page may only do that with the browser's
@@ -230,10 +238,11 @@ function next() {
   const s = session;
   $("next").disabled = true; $("files").hidden = true; $("s5").append($("prog")); bar(0);
   Object.assign(s, { phase: "install", tries: 0, fails: 0, percent: undefined, moved: 0, seen: 0, start: Date.now(), hinted: true });
-  s.mqtt.publish(s.down, INSTALL_NEXT);
+  s.mqtt.publish(s.down, INSTALL_NEXT); stat("install", { t: image.version });
   say("The monitor restarts for the install…");
 }
-function finish(text, cls, again) {
+function finish(text, cls, again, code) {
+  cls === "ok" ? stat("done", { t: image.version }) : stat("fail", { r: code });
   session.finished = true; clearInterval(session.timer); say(text, cls);
   busy = false; ready(); $("retry").hidden = !again;
   if (cls === "ok") { $("done").hidden = false; findMonitor(session); }
@@ -256,6 +265,7 @@ async function findMonitor(s) {
   }
   if (s !== session) return;
   $("home").hidden = false; $("where").textContent = `Its address: ${url}` + (up ? "" : ". If it doesn't open, look on the monitor under Settings → Network.");
+  if (up) stat("up");
   if (up) say("Done. Your monitor is running the new firmware.", "ok");
 }
 function watch() {
@@ -266,12 +276,12 @@ function watch() {
   if (gap > 5000) for (const k of ["tool", "start", "seen", "moved", "last"]) if (s[k]) s[k] += gap;
   if (s.phase === "backup") {
     if (s.tool ? now - s.tool > 60000 : now - s.start > 180000)
-      finish("The backup tool doesn't answer. Hold the touch strip for 7 seconds: the monitor returns to the original firmware. It also does that by itself after 15 minutes. Wait until it is on Wi-Fi, then press Send again.", "bad", true);
+      finish("The backup tool doesn't answer. Hold the touch strip for 7 seconds: the monitor returns to the original firmware. It also does that by itself after 15 minutes. Wait until it is on Wi-Fi, then press Send again.", "bad", true, "tool-silent");
     return;
   }
   if (!s.seen && now - s.start > 300000)
-    s.version ? finish("The monitor didn't come back. Restart it, wait until it is on Wi-Fi, then press Send again.", "bad", true)
-      : finish("The monitor didn't come online. Check the Wi-Fi name and password, put it in pairing mode again and retry.", "bad");
+    s.version ? finish("The monitor didn't come back. Restart it, wait until it is on Wi-Fi, then press Send again.", "bad", true, "not-back")
+      : finish("The monitor didn't come online. Check the Wi-Fi name and password, put it in pairing mode again and retry.", "bad", false, "never-online");
   else if (!s.seen && now - s.start > 45000 && !s.hinted) {
     s.hinted = true; say("Still waiting. Did the large Wi-Fi icon show before you connected? If not, reload this page and hold the strip first. If it did, restart the monitor and keep this page open.");
   }
@@ -283,12 +293,12 @@ function watch() {
   else if (s.moved && now - s.moved > 60000) stalled();
 }
 function stalled() {
-  finish(`The download stopped at ${session.percent} %. Restart the monitor, wait until it is on Wi-Fi and press Send again.`, "bad", true);
+  finish(`The download stopped at ${session.percent} %. Restart the monitor, wait until it is on Wi-Fi and press Send again.`, "bad", true, "stalled");
 }
 async function install() {
   busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("found").hidden = true; $("retry").hidden = true; $("files").hidden = true; $("f1").textContent = ""; $("alt").hidden = true; $("open").disabled = false; $("checks").hidden = true; for (const k of ["k1", "k2", "k3", "k4"]) $(k).textContent = ""; $("next").disabled = true; $("s4").append($("prog")); bar(0);
   if (session) session.mqtt.close();
-  session = null;
+  session = null; run = newId();
   try {
     // must come first: Chrome only opens its chooser right after the click
     const device = await navigator.bluetooth.requestDevice({
@@ -311,13 +321,14 @@ async function install() {
     await s.mqtt.open("pg" + hex(rnd(6)), s.up, s.user);
     s.mqtt.onclose = reopen;
     session = s;
-    await provision(device, s);
+    await provision(device, s); stat("connect");
     s.pass = ""; s.start = Date.now();
     if (!s.seen) say("Waiting for the monitor to join your Wi-Fi…");
     s.timer = setInterval(watch, 1000);
   } catch (e) {
     if (session) { session.finished = true; session.mqtt.close(); }
     busy = false; ready();
+    stat("fail", { r: e.name === "NotFoundError" ? "not-chosen" : session ? "bluetooth" : "relay" });
     say(e.name === "NotFoundError" ? "No monitor chosen. Is it in pairing mode?" : "Didn't work: " + e.message, "bad");
   }
 }
@@ -340,8 +351,10 @@ function again() {
   if (["localhost", "127.0.0.1"].includes(location.hostname)) {
     const q = new URLSearchParams(location.search);
     if (q.get("image")) image = { url: q.get("image"), version: "test", backup: q.get("backup") };
+    statUrl = q.get("stat");
     if (q.get("ws")) RELAYS.unshift({ name: "test", host: q.get("host"), port: +q.get("port"), ws: q.get("ws") });
   }
+  stat("open");
   let m = {};
   try { m = await (await fetch("manifest.json", { cache: "no-store" })).json(); } catch { /* reported below */ }
   if (m.relay) {   // the site has its own relay: use only that one

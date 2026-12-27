@@ -42,7 +42,8 @@ The web installer checks the board for you. Then its backup tool checks the boar
 that the sensors and the touch strip answer the ESP32 directly. If anything is different, it installs nothing.
 
 During the web install, the monitor sends its readings, hardware address and Wi-Fi name to the installer's
-server, which doesn't keep these messages. The password never goes there. [How it is hosted](../web-flasher/server/README.md)
+server, which doesn't keep these messages. The password never goes there. The site counts installs
+anonymously: the step reached, firmware versions, chip revision and browser type. No addresses, names or IDs of the monitor. [How it is hosted](../web-flasher/server/README.md)
 
 # With a Linux PC
 
