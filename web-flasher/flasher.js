@@ -204,8 +204,8 @@ async function save() {
   }
   s.saving = false; $("open").disabled = false;
 }
-// Install opens only after the board check, and with the backup or the explicit "without a backup"
-function allow() { const s = session; $("next").disabled = !(s && !s.finished && s.phase === "backup" && s.board && (s.got === 3 || $("skip").checked)); }
+// Install opens only after the board check and the backup
+function allow() { const s = session; $("next").disabled = !(s && !s.finished && s.phase === "backup" && s.board && s.got === 3); }
 function tick(id, ok, text) { $("checks").hidden = false; $(id).textContent = (ok ? "✅ " : "❌ ") + text; }
 function missing(m) {
   const p = [[1, "CO₂ sensor"], [2, "temperature sensor"], [4, "touch strip"]].filter(([b]) => !(m.i2c & b)).map(([, n]) => n);
@@ -347,7 +347,7 @@ function again() {
   }
   RELAYS.forEach((r, i) => $("relay").add(new Option(r.name, i)));
   for (const id of ["agree", "ssid", "pass"]) $(id).addEventListener("input", ready);
-  $("go").onclick = install; $("retry").onclick = again; $("next").onclick = next; $("skip").onchange = allow; $("open").onclick = save;
+  $("go").onclick = install; $("retry").onclick = again; $("next").onclick = next; $("open").onclick = save;
   if (!image) {
     try {
       image = { url: new URL(m.file, location.href).href, version: m.version, backup: m.backup && new URL(m.backup, location.href).href };
