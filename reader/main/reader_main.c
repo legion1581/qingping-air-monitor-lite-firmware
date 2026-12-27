@@ -1,8 +1,8 @@
 // CGDN1 flash reader.
 //
 // A throwaway app that the stock firmware's own OTA (MQTT type "23") writes into the inactive
-// slot. It boots there, joins Wi-Fi, reads the whole 4 MB SPI flash and streams it to a PC, so
-// a converted unit can be fully backed up without opening the case.
+// slot. It boots there, joins Wi-Fi, reads the whole 4 MB SPI flash and the eFuses and streams
+// them to a PC, so a unit can be fully backed up without opening the case.
 //
 // It never leaves the unit stuck in the reader. Once the PC has confirmed the dump (CRC
 // checked, file written), or after CONFIG_CGDN1_READER_GIVE_UP_S (15 min) without a confirmed dump (wrong Wi-Fi,
@@ -12,12 +12,17 @@
 //
 // Wire format to the receiver (tools/dump_receiver.py), little-endian:
 //   "CGDN1DMP"            8 bytes magic
-//   version(1)=1  pad(3)
+//   version(1)=2  pad(3)
 //   flash_size(4) = N
 //   N bytes                raw flash, offset 0..N (bootloader, both app slots, nvs, factory_nvs,
 //                          nvs_keys, minvs, factory record)
 //   crc32(4)               zlib CRC-32 of the N bytes, for an independent integrity check
-// The receiver answers "OK" once its CRC matches and the file is on disk.
+//   efuse(124)             eFuse read registers, blocks 0-3 (7 + 8 + 8 + 8 words): chip revision,
+//                          package ID, MAC, calibration. Read only; not part of the flash. Same
+//                          layout as the eFuse image QEMU uses.
+//   crc32(4)               the same CRC, of the 124 bytes
+// (version 1 ended after the first CRC.)
+// The receiver answers "OK" once both CRCs match and the files are on disk.
 #include <string.h>
 
 #include "esp_event.h"
@@ -37,6 +42,7 @@
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 #include "sdkconfig.h"
+#include "soc/efuse_reg.h"
 #include "soc/gpio_reg.h"
 #include "soc/gpio_sig_map.h"
 
@@ -127,7 +133,21 @@ static int send_all(int s, const void *buf, size_t n) {
   return 0;
 }
 
-// One attempt: connect, send header + flash + crc. Returns 0 on success.
+// The eFuses are in the chip, not in the flash. Registers only: nothing here can program one.
+#define EFUSE_WORDS (7 + 3 * 8)
+static void read_efuses(uint32_t out[EFUSE_WORDS]) {
+  static const struct { uint32_t reg; int words; } blk[4] = {{EFUSE_BLK0_RDATA0_REG, 7},
+                                                             {EFUSE_BLK1_RDATA0_REG, 8},
+                                                             {EFUSE_BLK2_RDATA0_REG, 8},
+                                                             {EFUSE_BLK3_RDATA0_REG, 8}};
+  for (int b = 0; b < 4; b++) {
+    for (int w = 0; w < blk[b].words; w++) {
+      *out++ = REG_READ(blk[b].reg + 4 * w);
+    }
+  }
+}
+
+// One attempt: connect, send header + flash + crc + eFuses + crc. Returns 0 on success.
 static int dump_once(void) {
   struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(CONFIG_CGDN1_READER_PORT)};
   inet_pton(AF_INET, CONFIG_CGDN1_READER_HOST, &a.sin_addr);
@@ -142,7 +162,7 @@ static int dump_once(void) {
     return -1;
   }
   const uint32_t size = CONFIG_CGDN1_READER_FLASH_SIZE;
-  uint8_t hdr[16] = {'C', 'G', 'D', 'N', '1', 'D', 'M', 'P', 1, 0, 0, 0};
+  uint8_t hdr[16] = {'C', 'G', 'D', 'N', '1', 'D', 'M', 'P', 2, 0, 0, 0};
   memcpy(hdr + 12, &size, 4);
   if (send_all(s, hdr, sizeof(hdr))) {
     close(s);
@@ -169,7 +189,10 @@ static int dump_once(void) {
     }
   }
   crc ^= 0xFFFFFFFF;
-  if (send_all(s, &crc, 4)) {
+  uint32_t efuse[EFUSE_WORDS];
+  read_efuses(efuse);
+  uint32_t ecrc = crc32_step(0xFFFFFFFF, (const uint8_t *)efuse, sizeof(efuse)) ^ 0xFFFFFFFF;
+  if (send_all(s, &crc, 4) || send_all(s, efuse, sizeof(efuse)) || send_all(s, &ecrc, 4)) {
     close(s);
     return -1;
   }

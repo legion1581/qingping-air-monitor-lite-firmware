@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the eFuse image QEMU uses for the ESP32.
 
-    efuse_image.py OUT.bin [--profile cgdn1|generic] [--bad-mac-crc]
+    efuse_image.py OUT.bin [--profile cgdn1|generic] [--from DUMP-efuse.bin] [--bad-mac-crc]
 
 cgdn1 (default): BLOCK0 as read from a real CGDN1 unit (espefuse, 2026-12-21): package ID 3
 (an ID Espressif never assigned; stock IDF 5.5 PSRAM start-up aborts on it, see
@@ -13,6 +13,9 @@ not v1.0: QEMU's APB_CTRL_DATE has the rev-3 bit set, and the rev1 + rev3 bits w
 make no valid revision.
 
 generic: the image `idf.py qemu` generates (package 0, chip revision 3, everything else blank).
+
+--from takes BLOCK0 from your own unit's eFuse dump (tools/dump_receiver.py) in place of the
+profile. The same two fields are blanked, and blocks 1-3 (keys, MAC copy) are left out.
 
 --bad-mac-crc writes a placeholder factory MAC whose CRC byte does not match, as on every CGDN1
 unit seen so far (the firmware copes: CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR). With it the
@@ -51,10 +54,18 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--profile", choices=("cgdn1", "generic"), default="cgdn1")
+    ap.add_argument("--from", dest="src")
     ap.add_argument("--bad-mac-crc", action="store_true")
     a = ap.parse_args()
     data = bytearray(DEFAULT_EFUSE)
-    if a.profile == "cgdn1":
+    if a.src:
+        d = open(a.src, "rb").read()
+        if len(d) != len(DEFAULT_EFUSE):
+            ap.error(f"{a.src}: {len(d)} bytes, not an eFuse dump ({len(DEFAULT_EFUSE)})")
+        w = list(struct.unpack_from("<4I", d, 12))
+        w[1] &= ~(0x1F << 8)  # ADC_VREF
+        data[12:28] = struct.pack("<4I", *w)
+    elif a.profile == "cgdn1":
         data[12:28] = struct.pack("<4I", *CGDN1_BLK0_W3_6)
     if a.bad_mac_crc:
         bad_crc_mac(data)

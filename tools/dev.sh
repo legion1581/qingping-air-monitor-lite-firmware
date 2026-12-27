@@ -16,7 +16,8 @@
 #
 # Environment: CGDN1_CACHE (default ~/.cache/qingping_cgdn1), IDF_IMAGE, LCD_ID (1 = 4-bit
 # grey panel, the one seen on hardware so far; 0 = the 1-bit panel variant).
-# EFUSE (cgdn1 = a real unit's eFuse, package ID 3, the default; generic = idf.py qemu's).
+# EFUSE (cgdn1 = a real unit's eFuse, package ID 3, the default; generic = idf.py qemu's; or a
+# path: your own unit's *-efuse.bin from the backup).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -61,8 +62,13 @@ cmd_qemu() {
 
 write_efuse() {
   # The eFuse image QEMU boots with, rewritten at every start: EFUSE=cgdn1 (default, a real
-  # unit's BLOCK0: package ID 3, silicon v1.0, placeholder MAC) or generic (idf.py qemu's).
-  python3 -I "$SRC/tools/efuse_image.py" "$CACHE/efuse.bin" --profile "${EFUSE:-cgdn1}"
+  # unit's BLOCK0: package ID 3, silicon v1.0, placeholder MAC) generic (idf.py qemu's), or the
+  # path of your own unit's dump (dump_receiver.py's *-efuse.bin).
+  if [ -f "${EFUSE:-}" ]; then
+    python3 -I "$SRC/tools/efuse_image.py" "$CACHE/efuse.bin" --from "$EFUSE"
+  else
+    python3 -I "$SRC/tools/efuse_image.py" "$CACHE/efuse.bin" --profile "${EFUSE:-cgdn1}"
+  fi
 }
 
 cmd_fw() {
@@ -213,7 +219,7 @@ cmd_dumptest() {
   python3 -I "$SRC/tools/inject_slot.py" "$CACHE/reader-test.bin" "$CACHE/$rimg"
   cp "$CACHE/reader-test.bin" "$CACHE/reader-test.ref.bin"
   python3 -u "$SRC/tools/dump_receiver.py" --host 127.0.0.1 --port "$port" \
-    --out "$CACHE/dump.bin" --expect "$CACHE/reader-test.ref.bin" > "$CACHE/dump_receiver.log" 2>&1 &
+    --out "$CACHE/dump.bin" --expect "$CACHE/reader-test.ref.bin" --expect-efuse "$CACHE/efuse.bin" > "$CACHE/dump_receiver.log" 2>&1 &
   local recv=$!
   (cd "$SRC/sim/bridge" && [ -d node_modules ] || npm install --silent --prefix "$SRC/sim/bridge")
   write_efuse

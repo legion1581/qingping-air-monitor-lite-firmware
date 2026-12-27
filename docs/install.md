@@ -5,7 +5,7 @@
 The USB-C port is power only and the UART is inside the glued case, so the first install goes
 through stock's own network update (an MQTT "type-23" push, a method published by
 [nemethhh](https://github.com/nemethhh/esphome-qingping-cgdn1)). The same path first takes a full
-backup of the flash, then optionally a trial run that hands back to stock by itself.
+backup of the flash and the eFuses, then optionally a trial run that hands back to stock by itself.
 
 1. **Back up** the unit (below). Keep the backup private: it holds the unit's keys and HomeKit
    setup.
@@ -44,11 +44,17 @@ run our own code via the stock firmware's own OTA and have it read the flash out
 
 `reader/` is that code: a tiny ESP-IDF app that joins Wi-Fi, reads the whole 4 MB SPI flash
 (`esp_flash_read`, raw — bootloader, both app slots, `nvs`, `factory_nvs`, `nvs_keys`, `minvs`
-and the factory record) and streams it to `tools/dump_receiver.py` on a PC (TCP 8071). It
-latches power early, like the firmware.
+and the factory record), then the eFuses, and streams both to `tools/dump_receiver.py` on a PC
+(TCP 8071). It latches power early, like the firmware.
 
-**It never leaves the unit stuck.** The receiver answers "OK" only once the CRC matches and the
-file is on disk; the reader then points otadata back at the other slot — the stock firmware
+The receiver writes two files: `cgdn1-backup.bin` (the flash) and `cgdn1-backup-efuse.bin` (eFuse
+blocks 0-3: chip revision, package ID, MAC, calibration), and prints the revision and package ID.
+The eFuses are in the chip, not in the flash, so a flash dump alone misses them; that is how the
+package ID 3 problem ([hardware.md](hardware.md#package-id-3)) got past the simulator. They are
+only read, never written. With the case open, `espefuse --port PORT summary` shows the same.
+
+**It never leaves the unit stuck.** The receiver answers "OK" only once both CRCs match and the
+files are on disk; the reader then points otadata back at the other slot — the stock firmware
 that installed it — and restarts. If no dump is confirmed within 15 min (wrong Wi-Fi, PC not
 listening) it does the same. That otadata record is its only flash write, made after the dump
 has been read. So the unit ends up on stock, as before, with the reader left in the spare slot.
@@ -64,7 +70,8 @@ tools/dev.sh dumptest stock-clean.bin.pristine   # rehearse it in the simulator
 
 `dumptest` writes the reader into a stock image's inactive slot (what the OTA would leave),
 boots it under the **real stock bootloader** in the simulator, checks the streamed dump is
-byte-for-byte the image it started from, and that stock boots again afterwards. The give-up
+byte-for-byte the image it started from, that the eFuses match, and that stock boots again
+afterwards. The give-up
 path was checked the same way with `READER_GIVE_UP_S=60` (no receiver; and a wrong network).
 The MQTT transport is rehearsed by `tools/sim_mqtt_ota.py` against unmodified stock.
 
@@ -87,7 +94,14 @@ python3 tools/sim_ble_provision.py --adapter hci0 --wifi-ssid '...' --wifi-passw
 
 Stock reboots, connects to the broker, gets the type-23 and downloads the reader (a few
 minutes; keep it on USB power). The reader dumps, the receiver confirms, and the unit comes
-back on stock. Keep `cgdn1-backup.bin` private: it holds the unit's keys and HomeKit setup.
+back on stock. Keep both files private: they hold the unit's keys, HomeKit setup and MAC.
+
+A unit that already runs this firmware is backed up more simply: start the receiver, then
+`python3 tools/ota_push.py HOST ~/.cache/qingping_cgdn1/reader-real.bin --no-wait`. It takes under
+a minute, and the unit returns to the slot it ran from. The reader stays in the spare slot (in
+place of the previous version) until the next update.
+
+To run the simulator with your unit's eFuses: `EFUSE=/path/cgdn1-backup-efuse.bin tools/dev.sh sim`.
 
 ## Trial run
 

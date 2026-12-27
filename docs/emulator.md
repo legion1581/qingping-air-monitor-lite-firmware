@@ -50,7 +50,8 @@ upstream ESP-IDF knows: its PSRAM start-up aborts before `app_main`, and a unit 
 build restarts every ~0.4 s and stays on only while the button is held (0.2.3 did this to a unit;
 docs/hardware.md "Package ID 3"). The project carries a patched copy of IDF 5.5.7's `esp_psram`
 (`firmware/components/esp_psram`), and the build stops on any other IDF version. The simulator
-boots with the unit's eFuse by default (`EFUSE=generic tools/dev.sh sim` for QEMU's own), so it
+boots with the unit's eFuse by default (`EFUSE=generic tools/dev.sh sim` for QEMU's own,
+`EFUSE=/path/cgdn1-backup-efuse.bin` for your unit's, from the [backup](install.md)), so it
 catches the same failure.
 
 ## Bluetooth
