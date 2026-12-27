@@ -34,7 +34,7 @@ no account, no app.
 2. **Enter your Wi-Fi**
 3. **Hold the touch strip** to start pairing
 4. **Check and back up**: it makes sure your monitor is supported, then you save one zip with the full flash and the eFuses
-5. **Install** the latest release
+5. **Install** the latest release, then open the monitor's web dashboard from the page
 
 If the check finds a different board, it installs nothing.
 

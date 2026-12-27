@@ -27,7 +27,15 @@ See the firmware version on the monitor, under **Settings → About**, before yo
 Our own monitor came with 4.8.5. The boards of the other versions come from [ivaschru's table](https://github.com/ivaschru/anything-to-esphome#readme).
 Both boards report hardware version `0001`, so that number doesn't help.
 
-The web installer checks this for you. Then its backup tool checks the board itself: the chip, the flash layout, and
+## Good to know about the web installer
+
+- **Chrome asks to access your local network:** choose **Allow**. The backup comes straight from your monitor, over your
+  own Wi-Fi, and never passes through the internet.
+- **Keep `cgdn1-backup.zip` private.** It holds the full flash and the eFuses: your monitor's keys and your Wi-Fi password.
+- **Apple Home:** holding the touch strip can reset the pairing. If the monitor stops answering there, remove it and add it again.
+- **At the end** the page shows a button to the monitor's web dashboard.
+
+The web installer checks the board for you. Then its backup tool checks the board itself: the chip, the flash layout, and
 that the sensors and the touch strip answer the ESP32 directly. If anything is different, it installs nothing.
 
 During the web install, the monitor sends its readings, hardware address and Wi-Fi name to the installer's
@@ -128,6 +136,7 @@ python3 tools/ota_push.py airmonitor-xxxx.local cgdn1-<version>.bin
 ## Going back to the original firmware
 
 ```sh
+# from the web installer: unzip cgdn1-backup.zip first
 dd if=cgdn1-backup.bin of=stock-slot.bin bs=4096 skip=16 count=480
 python3 tools/ota_push.py airmonitor-xxxx.local stock-slot.bin --force --no-wait
 ```
