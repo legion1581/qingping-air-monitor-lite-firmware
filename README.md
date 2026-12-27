@@ -28,12 +28,12 @@ no account, no app.
 
 **No tools, no command line, no opening the case.** Open the page in Chrome or Edge and follow five steps:
 
-<img src="assets/web-installer.png" width="380" align="right" alt="The web installer: four green checks and both backup files downloaded">
+<img src="assets/web-installer.png" width="380" align="right" alt="The web installer: four green checks and the backup saved">
 
 1. **Plug in** the monitor
 2. **Enter your Wi-Fi**
 3. **Hold the touch strip** to start pairing
-4. **Check and back up**: it makes sure your monitor is supported, then you save the full flash and the eFuses
+4. **Check and back up**: it makes sure your monitor is supported, then you save one zip with the full flash and the eFuses
 5. **Install** the latest release
 
 If the check finds a different board, it installs nothing.

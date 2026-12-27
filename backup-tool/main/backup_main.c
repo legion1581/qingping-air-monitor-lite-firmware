@@ -1,25 +1,29 @@
 // CGDN1 backup tool: step one of the web installer (web-flasher/).
 //
 // The original firmware's own update puts it into the spare slot. It joins the network the original
-// firmware is on, and offers the whole flash and the eFuses as two downloads on the local network.
-// It tells the installer page its address through the installer's MQTT relay. The files never go there:
-// they hold the unit's keys and the Wi-Fi password, so the address also carries a random key.
+// firmware is on, and offers the whole flash and the eFuses as one zip download on the local network.
+// It tells the installer page its address through the installer's MQTT relay. The zip never goes there:
+// it holds the unit's keys and the Wi-Fi password, so the address also carries a random key.
 //
 // It can't leave the unit stuck: the first thing it does is select the original firmware for the next
 // start. A power cut, the page's "done" and GIVE_UP_S without a download all lead back there. That
 // record is its only flash write.
 //
 // Messages (JSON, on the topics the original firmware was given):
-//   up    {"type":"backup","url":"http://IP/KEY/","got":0..3,    every 3 s; got: 1 = flash, 2 = eFuses
-//          "rev":1,"pkg":3,"flash":4,"parts":1,"i2c":7}          the board check, judged by the page:
+//   up    {"type":"backup","url":"http://IP/KEY/","got":0|3,     every 3 s; got: 3 = the zip was sent
+//          "rev":1,"pkg":3,"flash":4,"parts":1,                  the board check, judged by the page:
+//          "i2c":7,"tries":1,"low":0}
 //          chip revision and package from the eFuses, flash in MB, partition table as expected,
 //          i2c: 1 = CO2 sensor, 2 = temperature sensor, 4 = touch strip answer the ESP32 directly.
 //          (The older board has an extra microcontroller between them and the ESP32.)
+//          A part that doesn't answer is asked again before every message; tries counts the rounds.
+//          low: bus lines found stuck low, 1/2 = sensor SDA/SCL, 4/8 = touch SDA/SCL (for diagnosis).
 //   down  {"type":"backup","cmd":"done"}                         restart into the original firmware
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_event.h"
 #include "esp_flash.h"
@@ -28,7 +32,9 @@
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
+#include "esp_rom_crc.h"
 #include "esp_rom_gpio.h"
+#include "esp_rom_sys.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -142,59 +148,113 @@ static bool wifi_up(void) {
   return true;
 }
 
-// ---- the two files
+// ---- the backup: one zip, stored without compression, so its size is known and the browser notices
+// a download that breaks off
 static const char PAGE[] =
     "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Monitor backup</title>"
     "<style>body{font:17px/1.5 system-ui,sans-serif;max-width:480px;margin:40px auto;padding:0 18px;color-scheme:light dark}"
     "a{display:block;background:#0a6cff;color:#fff;text-decoration:none;font-weight:600;text-align:center;border-radius:12px;padding:14px;margin:12px 0}</style>"
-    "<h1>Monitor backup</h1><p>Download both files, one after the other.</p>"
-    "<a href=cgdn1-backup.bin>1. Full flash (4 MB)</a><a href=cgdn1-backup-efuse.bin>2. eFuses (124 bytes)</a>"
-    "<p><b>Keep them private:</b> they hold this monitor's keys and your Wi-Fi password.</p>"
-    "<p>Then go back to the installer page.</p>";
+    "<h1>Monitor backup</h1><p>The download starts by itself. If your browser asks, choose <b>Keep</b>.</p>"
+    "<a href=cgdn1-backup.zip>Download again (4 MB)</a>"
+    "<p>The zip holds the full flash and the eFuses. <b>Keep it private:</b> it contains this monitor's keys and your Wi-Fi password.</p>"
+    "<p>Then go back to the installer page.</p>"
+    "<script>setTimeout(function(){location.href='cgdn1-backup.zip'},300)</script>";
 
-static void headers(httpd_req_t *req, const char *disposition) {
-  httpd_resp_set_type(req, "application/octet-stream");
-  httpd_resp_set_hdr(req, "Content-Disposition", disposition);
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+#define EFUSE_WORDS 31
+static uint32_t s_efuse[EFUSE_WORDS];
+static uint32_t s_flash_crc;
+static bool s_flash_ok;
+
+static void put(uint8_t **p, uint32_t v, int bytes) {
+  while (bytes--) { *(*p)++ = v; v >>= 8; }
+}
+// the fields a local file header and a central directory entry have in common
+static void zip_common(uint8_t **p, const char *name, uint32_t crc, uint32_t size) {
+  put(p, 20, 2); put(p, 0, 2); put(p, 0, 2);     // version needed, flags, stored
+  put(p, 0, 2); put(p, 0x21, 2);                 // 1980-01-01: the tool has no clock
+  put(p, crc, 4); put(p, size, 4); put(p, size, 4);
+  put(p, strlen(name), 2); put(p, 0, 2);
+}
+static size_t zip_local(uint8_t *b, const char *name, uint32_t crc, uint32_t size) {
+  uint8_t *p = b;
+  put(&p, 0x04034b50, 4);
+  zip_common(&p, name, crc, size);
+  memcpy(p, name, strlen(name));
+  return p - b + strlen(name);
+}
+static size_t zip_central(uint8_t *b, const char *name, uint32_t crc, uint32_t size, uint32_t at) {
+  uint8_t *p = b;
+  put(&p, 0x02014b50, 4); put(&p, 20, 2);
+  zip_common(&p, name, crc, size);
+  put(&p, 0, 2); put(&p, 0, 2); put(&p, 0, 2); put(&p, 0, 4); put(&p, at, 4);
+  memcpy(p, name, strlen(name));
+  return p - b + strlen(name);
 }
 
-static esp_err_t flash_get(httpd_req_t *req) {
-  static uint8_t buf[CHUNK];
-  headers(req, "attachment; filename=\"cgdn1-backup.bin\"");
-  for (uint32_t at = 0; at < FLASH_SIZE; at += CHUNK) {
-    esp_err_t e = esp_flash_read(NULL, buf, at, CHUNK);
-    if (e == ESP_OK) e = httpd_resp_send_chunk(req, (const char *)buf, CHUNK);
-    if (e != ESP_OK) return e;  // closes the connection: the browser reports a failed download
-    s_last = esp_timer_get_time();
-  }
-  esp_err_t e = httpd_resp_send_chunk(req, NULL, 0);
-  if (e == ESP_OK) s_got |= 1;
-  ESP_LOGI(TAG, "flash sent: %s", esp_err_to_name(e));
-  return e;
-}
-
-static esp_err_t efuse_get(httpd_req_t *req) {
+// before the server starts. Nothing writes the flash after this.
+static void zip_prepare(void) {
   static const struct { uint32_t reg; int words; } blk[4] = {{EFUSE_BLK0_RDATA0_REG, 7}, {EFUSE_BLK1_RDATA0_REG, 8},
                                                              {EFUSE_BLK2_RDATA0_REG, 8}, {EFUSE_BLK3_RDATA0_REG, 8}};
-  uint32_t w[31];
   int n = 0;
   for (int b = 0; b < 4; b++) {
-    for (int i = 0; i < blk[b].words; i++) w[n++] = REG_READ(blk[b].reg + 4 * i);  // read only
+    for (int i = 0; i < blk[b].words; i++) s_efuse[n++] = REG_READ(blk[b].reg + 4 * i);  // read only
   }
-  headers(req, "attachment; filename=\"cgdn1-backup-efuse.bin\"");
-  esp_err_t e = httpd_resp_send(req, (const char *)w, sizeof(w));
-  if (e == ESP_OK) s_got |= 2;
-  s_last = esp_timer_get_time();
-  ESP_LOGI(TAG, "eFuses sent: %s", esp_err_to_name(e));
-  return e;
+  static uint8_t buf[CHUNK];
+  s_flash_ok = true;
+  for (uint32_t at = 0; at < FLASH_SIZE && s_flash_ok; at += CHUNK) {
+    s_flash_ok = esp_flash_read(NULL, buf, at, CHUNK) == ESP_OK;
+    s_flash_crc = esp_rom_crc32_le(s_flash_crc, buf, CHUNK);
+    if (at % (64 * CHUNK) == 0) vTaskDelay(1);
+  }
+}
+
+static bool send_all(httpd_req_t *req, const void *data, size_t n) {
+  for (const char *p = data; n;) {
+    int k = httpd_send(req, p, n);
+    if (k <= 0) return false;
+    p += k;
+    n -= k;
+  }
+  return true;
+}
+
+static esp_err_t zip_get(httpd_req_t *req) {
+  static const char F[] = "cgdn1-backup.bin", E[] = "cgdn1-backup-efuse.bin";
+  static uint8_t buf[CHUNK];
+  uint8_t l1[64], l2[64], end[192];
+  if (!s_flash_ok) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The flash can't be read.");
+  uint32_t ecrc = esp_rom_crc32_le(0, (const uint8_t *)s_efuse, sizeof(s_efuse));
+  size_t n1 = zip_local(l1, F, s_flash_crc, FLASH_SIZE), n2 = zip_local(l2, E, ecrc, sizeof(s_efuse));
+  uint32_t at2 = n1 + FLASH_SIZE, dir = at2 + n2 + sizeof(s_efuse);
+  size_t n3 = zip_central(end, F, s_flash_crc, FLASH_SIZE, 0);
+  n3 += zip_central(end + n3, E, ecrc, sizeof(s_efuse), at2);
+  uint8_t *p = end + n3;
+  put(&p, 0x06054b50, 4); put(&p, 0, 4); put(&p, 2, 2); put(&p, 2, 2); put(&p, n3, 4); put(&p, dir, 4); put(&p, 0, 2);
+  n3 = p - end;
+
+  char h[256];
+  int hn = snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: %u\r\n"
+                    "Content-Disposition: attachment; filename=\"cgdn1-backup.zip\"\r\nCache-Control: no-store\r\n\r\n",
+                    (unsigned)(dir + n3));
+  bool ok = send_all(req, h, hn) && send_all(req, l1, n1);
+  uint32_t crc = 0;
+  for (uint32_t at = 0; ok && at < FLASH_SIZE; at += CHUNK) {
+    ok = esp_flash_read(NULL, buf, at, CHUNK) == ESP_OK;
+    crc = esp_rom_crc32_le(crc, buf, CHUNK);
+    ok = ok && send_all(req, buf, CHUNK);
+    s_last = esp_timer_get_time();
+  }
+  ok = ok && crc == s_flash_crc && send_all(req, l2, n2) && send_all(req, s_efuse, sizeof(s_efuse)) && send_all(req, end, n3);
+  if (ok) s_got = 3;
+  ESP_LOGI(TAG, "zip sent: %s", ok ? "ok" : "broken off");
+  return ok ? ESP_OK : ESP_FAIL;  // a failure closes the connection: the browser reports it
 }
 
 static esp_err_t any_get(httpd_req_t *req) {
   size_t n = strlen(s_base);
   if (!strncmp(req->uri, s_base, n)) {
     const char *f = req->uri + n;
-    if (!strcmp(f, "cgdn1-backup.bin")) return flash_get(req);
-    if (!strcmp(f, "cgdn1-backup-efuse.bin")) return efuse_get(req);
+    if (!strcmp(f, "cgdn1-backup.zip")) return zip_get(req);
     if (!*f) {
       httpd_resp_set_type(req, "text/html");
       return httpd_resp_send(req, PAGE, sizeof(PAGE) - 1);
@@ -222,26 +282,61 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *data) {
 }
 
 // ---- is this the board the firmware is made for?
-static int s_i2c, s_rev, s_pkg, s_flash_mb;
+static int s_i2c, s_tries, s_low, s_rev, s_pkg, s_flash_mb;
 static bool s_parts;
 
-static int probe(int port, int sda, int scl, const uint8_t *addr, int n) {
+// A chip that was talking when the ESP32 restarted can hold SDA low, and then nobody on that bus
+// answers. Clocking it lets it finish. Returns the lines that were low: 1 = SDA, 2 = SCL.
+static int bus_free(int sda, int scl) {
+  const gpio_config_t io = {.pin_bit_mask = 1ULL << sda | 1ULL << scl, .mode = GPIO_MODE_INPUT_OUTPUT_OD, .pull_up_en = 1};
+  gpio_set_level(sda, 1);
+  gpio_set_level(scl, 1);
+  gpio_config(&io);
+  esp_rom_delay_us(50);
+  int low = (gpio_get_level(sda) ? 0 : 1) | (gpio_get_level(scl) ? 0 : 2);
+  for (int i = 0; i < 9; i++) {
+    gpio_set_level(scl, 0);
+    esp_rom_delay_us(10);
+    gpio_set_level(scl, 1);
+    esp_rom_delay_us(10);
+  }
+  gpio_set_level(scl, 0);  // then a STOP
+  esp_rom_delay_us(10);
+  gpio_set_level(sda, 0);
+  esp_rom_delay_us(10);
+  gpio_set_level(scl, 1);
+  esp_rom_delay_us(10);
+  gpio_set_level(sda, 1);
+  esp_rom_delay_us(10);
+  return low;
+}
+
+// One round. A device counts when it answers twice in a row.
+static int probe(int port, int sda, int scl, const uint8_t *addr, int n, int *low) {
+  *low = bus_free(sda, scl);
   i2c_master_bus_handle_t bus;
   const i2c_master_bus_config_t bc = {.i2c_port = port, .sda_io_num = sda, .scl_io_num = scl,
                                       .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
                                       .flags.enable_internal_pullup = true};
   if (i2c_new_master_bus(&bc, &bus) != ESP_OK) return 0;
   int found = 0;
-  for (int k = 0; k < 10 && found != (1 << n) - 1; k++) {  // the CO2 sensor needs a moment after power-up
-    for (int i = 0; i < n; i++) {
-      if (i2c_master_probe(bus, addr[i], 50) == ESP_OK) found |= 1 << i;
-    }
-    vTaskDelay(pdMS_TO_TICKS(300));
+  for (int i = 0; i < n; i++) {
+    if (i2c_master_probe(bus, addr[i], 50) == ESP_OK && i2c_master_probe(bus, addr[i], 50) == ESP_OK) found |= 1 << i;
   }
   // nobody lives at 0x33: an answer there means a stuck line, not a device
   if (i2c_master_probe(bus, 0x33, 50) == ESP_OK) found = 0;
   i2c_del_master_bus(bus);
   return found;
+}
+
+// asks only the parts that haven't answered yet
+static void probe_missing(void) {
+  static const uint8_t air[] = {0x62, 0x44}, strip[] = {0x0c};
+  int low = 0;
+  s_tries++;
+  if ((s_i2c & 3) != 3) { s_i2c |= probe(0, 26, 27, air, 2, &low); s_low |= low; }
+  if (!(s_i2c & 4)) { s_i2c |= probe(1, 12, 14, strip, 1, &low) << 2; s_low |= low << 2; }
+  ESP_LOGI(TAG, "i2c %d after round %d, lines low %d", s_i2c, s_tries, s_low);
 }
 
 static void check_board(void) {
@@ -259,8 +354,10 @@ static void check_board(void) {
   uint32_t r3 = REG_READ(EFUSE_BLK0_RDATA3_REG), r5 = REG_READ(EFUSE_BLK0_RDATA5_REG);
   s_pkg = (r3 >> 9 & 7) | (r3 >> 2 & 1) << 3;
   s_rev = (r3 >> 15 & 1) + (r5 >> 20 & 1);
-  static const uint8_t air[] = {0x62, 0x44}, strip[] = {0x0c};
-  s_i2c = probe(0, 26, 27, air, 2) | probe(1, 12, 14, strip, 1) << 2;
+  for (int k = 0; k < 10 && s_i2c != 7; k++) {  // the CO2 sensor needs a moment after power-up
+    probe_missing();
+    if (s_i2c != 7) vTaskDelay(pdMS_TO_TICKS(300));
+  }
   ESP_LOGI(TAG, "board: rev %d, package %d, flash %d MB, partitions %s, i2c %d", s_rev, s_pkg, s_flash_mb,
            s_parts ? "ok" : "DIFFERENT", s_i2c);
 }
@@ -295,6 +392,7 @@ void app_main(void) {
   if (!pages) back("not started by the installer page");
 
   check_board();
+  zip_prepare();
 
   httpd_handle_t srv = NULL;
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
@@ -314,10 +412,11 @@ void app_main(void) {
   esp_mqtt_client_start(c);
 
   while (!s_done && esp_timer_get_time() - s_last < GIVE_UP_S * 1000000LL) {
+    if (s_i2c != 7) probe_missing();
     if (s_online) {
-      char m[224];
-      snprintf(m, sizeof(m), "{\"type\":\"backup\",\"url\":\"%s\",\"got\":%d,\"rev\":%d,\"pkg\":%d,\"flash\":%d,\"parts\":%d,\"i2c\":%d}",
-               s_url, s_got, s_rev, s_pkg, s_flash_mb, s_parts, s_i2c);
+      char m[256];
+      snprintf(m, sizeof(m), "{\"type\":\"backup\",\"url\":\"%s\",\"got\":%d,\"rev\":%d,\"pkg\":%d,\"flash\":%d,\"parts\":%d,\"i2c\":%d,\"tries\":%d,\"low\":%d}",
+               s_url, s_got, s_rev, s_pkg, s_flash_mb, s_parts, s_i2c, s_tries, s_low);
       esp_mqtt_client_publish(c, s_relay.up, m, 0, 0, 0);
     }
     for (int i = 0; i < 30 && !s_done; i++) vTaskDelay(pdMS_TO_TICKS(100));

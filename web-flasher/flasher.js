@@ -151,28 +151,42 @@ function onBackup(m) {
     return;
   }
   if (!/^http:\/\/\d+\.\d+\.\d+\.\d+\/[0-9a-f]{16}\/$/.test(m.url)) return;
-  if (!s.tool) {
-    s.phase = "backup"; bar(100);
-    if (!checkBoard(m)) {
+  if (!s.tool) { s.phase = "backup"; s.checking = Date.now(); s.board = false; s.got = 0; bar(100); }
+  s.tool = Date.now();
+  if (!s.board) {
+    const verdict = checkBoard(m);
+    if (verdict === "wait") {   // one silent part is no proof of another board: the tool keeps asking it
+      if (Date.now() - s.checking < 40000) return say(`Checking the board: waiting for the ${missing(m)}…`);
+      log(`check failed: i2c ${m.i2c}, rounds ${m.tries}, lines low ${m.low}`);
+      s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
+      return finish(`The ${missing(m)} didn't answer, so this page can't confirm that your monitor is supported. Nothing was installed, and the monitor returns to the original firmware. Wait a minute, then press Send again. If it fails again, your monitor may have the other board.`, "bad", true);
+    }
+    if (!verdict) {
       s.mqtt.publish(s.down, '{"type":"backup","cmd":"done"}');
       return finish("This board is not the one the firmware is made for. Nothing was installed. The monitor returns to the original firmware.", "bad");
     }
-    say("This monitor is supported. Now download both backup files.");
+    say("This monitor is supported. Now save the backup.");
   }
-  s.tool = Date.now(); $("open").href = m.url; $("files").hidden = false;
-  $("f1").textContent = m.got & 1 ? "✅" : "◻"; $("f2").textContent = m.got & 2 ? "✅" : "◻";
-  if (m.got === 3 && s.got !== 3) say("Both files are sent. Check that they are on this device, then go to step 5.");
+  $("open").href = m.url; $("files").hidden = false;
+  $("f1").textContent = m.got === 3 ? "✅ The monitor sent the backup" : "";
+  if (m.got === 3 && s.got !== 3) say("Backup sent. Check that cgdn1-backup.zip is in your downloads, then go to step 5.");
   s.got = m.got; allow();
 }
-// Install opens only after the board check, and with both files or the explicit "without a backup"
+// Install opens only after the board check, and with the backup or the explicit "without a backup"
 function allow() { const s = session; $("next").disabled = !(s && !s.finished && s.phase === "backup" && s.board && (s.got === 3 || $("skip").checked)); }
 function tick(id, ok, text) { $("checks").hidden = false; $(id).textContent = (ok ? "✅ " : "❌ ") + text; }
+function missing(m) {
+  const p = [[1, "CO₂ sensor"], [2, "temperature sensor"], [4, "touch strip"]].filter(([b]) => !(m.i2c & b)).map(([, n]) => n);
+  return p.length > 1 ? p.slice(0, -1).join(", ") + " and " + p[p.length - 1] : p[0];
+}
+// true = supported, false = another board, "wait" = everything fits but a part hasn't answered (yet)
 function checkBoard(m) {
   const flash = m.flash === 4 && m.parts === 1, direct = m.i2c === 7;
   const chip = Number.isInteger(m.rev) && Number.isInteger(m.pkg), same = m.rev === 1 && m.pkg === 3;
   tick("k2", chip, `Chip ESP32, revision ${m.rev}, package ${m.pkg}` + (chip && !same ? " (not tested yet)" : ""));
   tick("k3", flash, flash ? "Flash 4 MB, expected layout" : "Flash size or layout is different");
-  tick("k4", direct, direct ? "Sensors and touch strip answer directly: no extra microcontroller" : "Sensors or touch strip don't answer: another board, or a fault");
+  tick("k4", direct, direct ? "Sensors and touch strip answer directly: no extra microcontroller" : `No answer yet from the ${missing(m)}`);
+  if (chip && flash && !direct) return "wait";
   session.board = chip && flash && direct &&
     (same || confirm(`The board looks right, but its chip (revision ${m.rev}, package ${m.pkg}) was never tested with this firmware. Continue anyway?`));
   return session.board;
@@ -254,7 +268,7 @@ async function install() {
   }
 }
 function again() {
-  if (session.phase === "backup") session.phase = "tool";
+  if (session.phase === "backup") Object.assign(session, { phase: "tool", tool: 0, board: false, got: 0 });
   $("files").hidden = true; $("next").disabled = true;
   Object.assign(session, { finished: false, fails: 0, tries: 0, percent: undefined, moved: 0, start: Date.now(), seen: Date.now() });
   busy = true; ready(); $("retry").hidden = true; bar(0); say("Sending it again…");
