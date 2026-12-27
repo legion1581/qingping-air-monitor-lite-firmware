@@ -195,6 +195,7 @@ nav.tabbar svg{width:28px;height:28px}
 .ltext{font-size:15px;line-height:1.45;margin:14px 4px 0}
 .comfort{background:var(--cell);border-radius:16px;padding:10px 6px 4px;box-shadow:var(--shadow);margin-bottom:16px}
 .comfort svg{display:block;width:100%;height:auto}
+a.cell{color:var(--acc);text-decoration:none}
 </style>
 </head>
 <body>
@@ -354,6 +355,11 @@ nav.tabbar svg{width:28px;height:28px}
   <button class="cell" id="updCheck">Check for Update</button>
   <div class="cell"><div class="t">Check automatically<small>once a day; installing always waits for you</small></div><input type="checkbox" class="sw" data-k="upd_auto"></div>
 </div><div class="foot">Updates come from the project's GitHub releases. The new firmware goes to the other slot and is checked before the device restarts into it.</div></div>
+<div class="group" id="orig" hidden><h3>Original Firmware</h3><div class="list">
+  <a class="cell" href="/backup.bin" download>Download Full Backup (4 MB)</a>
+  <a class="cell" href="/backup-efuse.bin" download>Download Chip Data</a>
+  <button class="cell red" id="origBoot">Go Back to It…</button>
+</div><div class="foot">It is still in the spare slot, until the next update replaces it. Download both files before that and keep them private: they hold this device's keys and the Wi-Fi password.</div></div>
 <div class="group"><h3>Install from File</h3><div class="list">
   <div class="cell col"><input type="file" id="fw" accept=".bin,.gz,application/octet-stream,application/gzip"><progress id="prog" value="0" max="100" hidden></progress></div>
   <button class="cell" id="upload">Install Update</button>
@@ -776,11 +782,13 @@ async function action(path, confirmText){
   if (confirmText && !confirm(confirmText)) return;
   try { const r = await api(path, {method:"POST"}); toast(r.message); } catch(e){ toast(e.message); }
 }
+$("origBoot").onclick = () => action("/api/original", "Restart into the original firmware? You can install this one again later.");
 $("reboot").onclick = () => action("/api/reboot", "Restart the device?");
 
 // ------------------------------------------------------------------ software update (GitHub releases)
 let updPoll = null;
 function softwareUpdate(f){
+  $("orig").hidden = !f.original;
   const u = f.update || {}, ago = (t) => { const m = Math.round((Date.now() / 1000 - t) / 60);
     return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   let sub;
@@ -805,7 +813,8 @@ function softwareUpdate(f){
 $("updCheck").onclick = async () => { try { await api("/api/update/check", {method:"POST"}); setTimeout(refresh, 400); } catch(e){ toast(e.message); } };
 $("updInstall").onclick = async () => {
   const u = (state && state.firmware.update) || {};
-  if (!confirm(`Install ${u.latest}? The device downloads it, then restarts (about a minute).`)) return;
+  const orig = state && state.firmware.original ? "\n\nThis replaces the original firmware in the spare slot. Download the full backup first (Original Firmware, below)." : "";
+  if (!confirm(`Install ${u.latest}? The device downloads it, then restarts (about a minute).${orig}`)) return;
   try { await api("/api/update/install", {method:"POST"}); setTimeout(refresh, 400); } catch(e){ toast(e.message); }
 };
 $("histClear").onclick = () => action("/api/history/clear", "Clear the stored history of every reading?");

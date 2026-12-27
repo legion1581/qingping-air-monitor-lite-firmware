@@ -8,6 +8,8 @@
 //   POST /api/ota          raw application image (.bin); written to the other OTA slot,
 //                          made the boot slot, then the device restarts
 //   POST /api/homekit/code {"code":"123-45-678"} (factory setup info: check + keep the label code)
+//   GET  /backup.bin       the whole flash, 4 MB; GET /backup-efuse.bin the eFuses, 124 bytes
+//   POST /api/original     start the original firmware again (while it is in the other slot)
 //   POST /api/reboot, /api/homekit/reset, /api/co2/calibrate?ppm=420, /api/saver (start the
 //        screensaver now, to try a style)
 //

@@ -18,6 +18,8 @@
 #include "esp_memory_utils.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "soc/efuse_reg.h"
+#include "soc/soc.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -46,6 +48,16 @@ extern const char page_gz_end[] asm("_binary_index_html_gz_end");
 #define BODY_MAX 2048
 
 // --------------------------------------------------------------------- helpers
+
+// The other slot, if it still holds the original firmware (until the first update replaces it).
+static const esp_partition_t *original_slot(void) {
+  const esp_partition_t *p = esp_ota_get_next_update_partition(NULL);
+  esp_app_desc_t d;
+  if (p && esp_ota_get_partition_description(p, &d) == ESP_OK && strcmp(d.project_name, "miio_app") == 0) {
+    return p;
+  }
+  return NULL;
+}
 
 static bool authorized(httpd_req_t *req) {
   const char *pass = settings()->admin_pass;
@@ -260,6 +272,7 @@ static esp_err_t state_get(httpd_req_t *req) {
   cJSON_AddStringToObject(f, "serial", board_serial());
   cJSON_AddNumberToObject(f, "uptime_s", (double)(esp_timer_get_time() / 1000000));
   cJSON_AddNumberToObject(f, "history_hours", hist_hours_stored());
+  cJSON_AddBoolToObject(f, "original", original_slot() != NULL);
   {
     update_status_t u;
     update_status(&u);
@@ -903,6 +916,73 @@ static esp_err_t reboot_post(httpd_req_t *req) {
   return send_ok(req, "restarting");
 }
 
+// The whole flash and the eFuses as files, in the layout tools/dump_receiver.py saves. They hold
+// the unit's keys and the Wi-Fi password; like an update, they need the admin password when set.
+static esp_err_t backup_get(httpd_req_t *req) {
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  update_status_t u;
+  update_status(&u);
+  if (u.installing) {
+    return send_err(req, "409 Conflict", "an update is being installed");
+  }
+  enum { FLASH = 4 * 1024 * 1024, STEP = 8192 };
+  uint8_t *buf = heap_caps_malloc(STEP, MALLOC_CAP_SPIRAM);
+  if (!buf) {
+    return send_err(req, "500 Internal Server Error", "out of memory");
+  }
+  httpd_resp_set_type(req, "application/octet-stream");
+  httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"cgdn1-backup.bin\"");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  esp_err_t err = ESP_OK;
+  for (uint32_t at = 0; at < FLASH && err == ESP_OK; at += STEP) {
+    err = flash_read_safe(at, buf, STEP);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, (const char *)buf, STEP);
+  }
+  if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);
+  free(buf);
+  return err;  // an error closes the connection: the browser reports a failed download
+}
+
+static esp_err_t backup_efuse_get(httpd_req_t *req) {
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  static const struct { uint32_t reg; int words; } BLK[4] = {{EFUSE_BLK0_RDATA0_REG, 7},
+                                                             {EFUSE_BLK1_RDATA0_REG, 8},
+                                                             {EFUSE_BLK2_RDATA0_REG, 8},
+                                                             {EFUSE_BLK3_RDATA0_REG, 8}};
+  uint32_t w[31];
+  int n = 0;
+  for (int b = 0; b < 4; b++) {
+    for (int i = 0; i < BLK[b].words; i++) {
+      w[n++] = REG_READ(BLK[b].reg + 4 * i);
+    }
+  }
+  httpd_resp_set_type(req, "application/octet-stream");
+  httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"cgdn1-backup-efuse.bin\"");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, (const char *)w, sizeof(w));
+}
+
+// Starts the original firmware again, while it is still in the other slot.
+static esp_err_t original_post(httpd_req_t *req) {
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  const esp_partition_t *p = original_slot();
+  if (!p) {
+    return send_err(req, "409 Conflict", "the original firmware is no longer on the device");
+  }
+  esp_err_t err = esp_ota_set_boot_partition(p);  // checks the image first
+  if (err != ESP_OK) {
+    return send_err(req, "500 Internal Server Error", esp_err_to_name(err));
+  }
+  restart_soon();
+  return send_ok(req, "restarting into the original firmware");
+}
+
 static esp_err_t update_check_post(httpd_req_t *req) {
   if (!authorized(req)) {
     return ESP_OK;
@@ -1061,7 +1141,7 @@ void web_start(void (*ota_progress_cb)(int pct), void (*saver_cb)(void)) {
   cfg.server_port = 80;
   cfg.ctrl_port = 32768;
   cfg.max_open_sockets = 4;
-  cfg.max_uri_handlers = 20;
+  cfg.max_uri_handlers = 24;
   cfg.stack_size = 7168;  // PSRAM stack; a gzipped update unpacks in this task
   cfg.lru_purge_enable = true;
   cfg.recv_wait_timeout = 10;
@@ -1089,6 +1169,9 @@ void web_start(void (*ota_progress_cb)(int pct), void (*saver_cb)(void)) {
       {.uri = "/api/levels", .method = HTTP_GET, .handler = levels_get},
       {.uri = "/api/history", .method = HTTP_GET, .handler = history_get},
       {.uri = "/history.csv", .method = HTTP_GET, .handler = history_csv_get},
+      {.uri = "/backup.bin", .method = HTTP_GET, .handler = backup_get},
+      {.uri = "/backup-efuse.bin", .method = HTTP_GET, .handler = backup_efuse_get},
+      {.uri = "/api/original", .method = HTTP_POST, .handler = original_post},
       {.uri = "/api/history/clear", .method = HTTP_POST, .handler = history_clear_post},
   };
   for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {

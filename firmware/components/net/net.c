@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
+#include "nvs.h"
 #include "settings.h"
 
 static const char *TAG = "net";
@@ -130,6 +131,35 @@ static void apply_mode(void) {
   if (want_ap && !s_dns_task) {
     xTaskCreate(dns_task, "captive_dns", 3072, NULL, 3, &s_dns_task);
   }
+}
+
+// First start after the original firmware: take over the network it was on, from the Wi-Fi
+// driver's own NVS keys (read only; our driver keeps its storage off, sdkconfig.defaults). Done
+// once ("wifi_seen"), so a network the user removes later doesn't come back.
+static void adopt_network(void) {
+  char seen[4];
+  if (settings_get_str("wifi_seen", seen, sizeof(seen)) == ESP_OK) return;
+  settings_t *c = settings();
+  nvs_handle_t h;
+  if (!c->ssid[0] && nvs_open("nvs.net80211", NVS_READONLY, &h) == ESP_OK) {
+    struct {
+      uint32_t len;
+      char ssid[32];
+    } s = {0};
+    char pass[65] = "";
+    size_t sn = sizeof(s), pn = sizeof(pass);
+    if (nvs_get_blob(h, "sta.ssid", &s, &sn) == ESP_OK && sn == sizeof(s) && s.len > 0 && s.len <= 32 &&
+        nvs_get_blob(h, "sta.pswd", pass, &pn) == ESP_OK) {
+      memcpy(c->ssid, s.ssid, s.len);
+      c->ssid[s.len] = 0;
+      pass[64] = 0;
+      strlcpy(c->pass, pass, sizeof(c->pass));
+      settings_save();
+      ESP_LOGI(TAG, "took over the network %s", c->ssid);
+    }
+    nvs_close(h);
+  }
+  settings_set_str("wifi_seen", "1");
 }
 
 static void set_sta_config(void) {
@@ -287,6 +317,7 @@ void net_init(void) {
   esp_netif_set_hostname(s_sta, s_host);
   wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
   ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+  adopt_network();
   esp_wifi_set_storage(WIFI_STORAGE_RAM);  // the network lives in our settings, not IDF's keys
   esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);

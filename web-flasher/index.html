@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Air Monitor Lite web installer</title>
+<style>
+:root{--bg:#f3f3f7;--card:#fff;--fg:#17171c;--dim:#6b6b76;--line:#dcdce3;--ac:#0a6cff;--ok:#1f9d4d;--bad:#d1322b;--warn:#fff4d6;--warnfg:#6a4b00}
+@media(prefers-color-scheme:dark){:root{--bg:#111115;--card:#1c1c22;--fg:#f0f0f4;--dim:#9a9aa6;--line:#33333c;--ac:#4b93ff;--ok:#46c573;--bad:#ff6b63;--warn:#3a2e10;--warnfg:#ffdc8a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:32px 16px 60px}h1{font-size:28px;line-height:1.2;margin:0 0 6px}p{margin:0 0 12px}.dim{color:var(--dim)}
+section{background:var(--card);border-radius:14px;padding:18px 20px;margin:14px 0}h2{font-size:18px;margin:0 0 10px}
+.warn{background:var(--warn);color:var(--warnfg)}ul{margin:0;padding-left:20px}li{margin:4px 0}
+label{display:block;margin:10px 0}label.ck{display:flex;gap:10px;align-items:flex-start}label.ck input{margin-top:5px}
+input[type=text],input[type=password],select{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);margin-top:4px}
+button{font:600 16px system-ui;border:0;border-radius:10px;padding:12px 20px;background:var(--ac);color:#fff;cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button.q{background:none;color:var(--ac);padding:12px 8px}
+#bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:12px 0}#bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .4s}
+#state{font-weight:600}.ok{color:var(--ok)}.bad{color:var(--bad)}pre{font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;margin:8px 0 0;color:var(--dim)}
+a{color:var(--ac)}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Air Monitor Lite web installer</h1>
+<p class="dim">Installs the custom firmware on a Qingping Air Monitor Lite (CGDN1) from your browser. No PC tools, no opening the case. <span id="ver"></span></p>
+
+<section id="nobt" class="warn" hidden><b>This browser can't use Bluetooth.</b> Open this page in Chrome or Edge on Windows, Mac, Android or ChromeOS. iPhones and iPads don't support it.</section>
+
+<section class="warn"><h2>Before you start</h2><ul>
+<li><b>Experimental.</b> A failed install can mean opening the case to recover the monitor.</li>
+<li>Only for boards <b>without</b> the extra STM32 chip. Tested with original firmware 4.8.5.</li>
+<li>It unlinks the monitor from Qingping's app.</li>
+<li>Holding the strip also removes the monitor from Apple Home: add it again afterwards.</li>
+<li>The backup comes <b>after</b> the install, from the monitor's own web page. To make one first, use the <a href="https://github.com/legion1581/qingping-air-monitor-lite-firmware/blob/main/docs/install.md">Linux guide</a>.</li></ul>
+<label class="ck"><input type="checkbox" id="agree"><span>I understand the risk</span></label></section>
+
+<section><h2>1. Get the monitor ready</h2><ul>
+<li>Plug it into USB and restart it: this keeps the download from stalling.</li>
+<li>Hold one end of the touch strip for about 7 seconds, until the large Wi-Fi icon shows.</li></ul></section>
+
+<section><h2>2. Your Wi-Fi</h2>
+<label>Network name (2.4 GHz)<input type="text" id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>Password<input type="password" id="pass" autocomplete="off"></label>
+<p class="dim">Sent only to the monitor, over Bluetooth.</p>
+<details><summary>Relay server</summary><p class="dim">The monitor takes its update order from an MQTT server. This page uses a free public one, with a random address. Until the new firmware starts, its operator can see what the monitor reports: its readings, hardware address, and your Wi-Fi's name and router address. Never the password.</p>
+<select id="relay"></select></details></section>
+
+<section><h2>3. Install</h2>
+<button id="go" disabled>Connect and install</button><button id="retry" class="q" hidden>Send again</button>
+<div id="prog" hidden><div id="bar"><i></i></div><p id="state" role="status" aria-live="polite"></p>
+<details><summary>Log</summary><pre id="log"></pre></details></div></section>
+
+<section id="done" hidden><h2 class="ok">Installed</h2><ul>
+<li>The monitor restarts by itself and shows the RoboLegion logo.</li>
+<li>It joins the same Wi-Fi. If it doesn't: <b>Settings → Network → Join network</b> on the monitor.</li>
+<li>Open its web page. The address is on the monitor, under <b>Settings → Network</b>.</li>
+<li><b>Back up now:</b> on that page, open <b>Status → Original Firmware</b> and download both files. The first update replaces the original firmware.</li></ul></section>
+</main><script src="flasher.js"></script></body></html>
