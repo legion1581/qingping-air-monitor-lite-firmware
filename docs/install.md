@@ -1,12 +1,17 @@
 # Installing
 
-No need to open the case. There are two ways:
+No need to open the case. The easy way is your browser:
+
+[![Install from your browser](https://img.shields.io/badge/Install_from_your_browser-0A6CFF?style=for-the-badge&logo=googlechrome&logoColor=white)](https://qingping-aqm-lite.robolegion.com/)
+
+The page checks your monitor, saves a backup, and installs the latest release. There is also a way with a Linux PC:
 
 | | [Web installer](https://qingping-aqm-lite.robolegion.com/) | Linux PC (this page) |
 |---|---|---|
 | **Needs** | Chrome or Edge with Bluetooth, on Windows, Mac, Android or ChromeOS | Docker and Bluetooth |
 | **Backup** | before the install | before the install |
 | **Checks the board** | yes | no, check it yourself |
+| **Trial run first** | no | yes |
 | **Status** | experimental | the original way |
 
 ## Is my monitor supported?

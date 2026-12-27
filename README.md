@@ -22,6 +22,34 @@ no account, no app.
 - 📟 **New screen**: tiles, a page per reading, weather, graphs, and [seven games](docs/games.md)
 - ⬆️ **Easy updates**: one tap, straight from this repository
 
+## 🚀 Install from your browser
+
+[![Install from your browser](https://img.shields.io/badge/Install_from_your_browser-0A6CFF?style=for-the-badge&logo=googlechrome&logoColor=white)](https://qingping-aqm-lite.robolegion.com/)
+
+**No tools, no command line, no opening the case.** Open the page in Chrome or Edge and follow five steps:
+
+<img src="assets/web-installer.png" width="380" align="right" alt="The web installer: four green checks and both backup files downloaded">
+
+1. **Plug in** the monitor
+2. **Enter your Wi-Fi**
+3. **Hold the touch strip** to start pairing
+4. **Check and back up**: it makes sure your monitor is supported, then you save the full flash and the eFuses
+5. **Install** the latest release
+
+If the check finds a different board, it installs nothing.
+
+| Original firmware | Supported |
+|---|---|
+| 4.8.5, 4.5.8, 4.3.4 | ✅ yes |
+| 4.2.1 (extra microcontroller) | ❌ no |
+| any other | ❌ no |
+
+⚠️ Experimental, and tested on one monitor so far (4.8.5). [More about installing](docs/install.md)
+
+<br clear="right">
+
+## A look at it
+
 <table><tr>
 <td width="57%"><img src="assets/demo.gif" alt="On the device: start-up logo, turning tiles, a page per reading with trend arrows, weather, settings, typing a Wi-Fi password, three of the games and an update"></td>
 <td width="43%"><img src="assets/web-tour.gif" alt="The web page: live readings, history graphs, settings, status and dark mode"></td>
@@ -33,7 +61,7 @@ no account, no app.
 
 | You have | Do this |
 |---|---|
-| The original firmware | [Install from Chrome or Edge](https://qingping-aqm-lite.robolegion.com/) (experimental), or [with a Linux PC](docs/install.md). No need to open the case |
+| The original firmware | **[Install from your browser](https://qingping-aqm-lite.robolegion.com/)**, or [with a Linux PC](docs/install.md) |
 | This firmware already | On its web page: **Status → Software Update** |
 | A change to test | [Run it in the emulator](#full-emulator) before it goes on the device |
 
@@ -59,7 +87,7 @@ Needs Linux with Docker and Node 18+. [How it works](docs/emulator.md)
 ## Learn more
 
 - [Features](docs/firmware.md): everything it does and how to use it
-- [Install](docs/install.md): backup, trial run, install
+- [Install](docs/install.md): in the browser or with a Linux PC, and the way back
 - [Build](docs/build.md): compile it yourself
 - [Emulator](docs/emulator.md): run it without the hardware
 - [Hardware](docs/hardware.md): the board and how it works
