@@ -215,5 +215,13 @@ function again() {
       if (image.url.length > 127) throw new Error("image address too long");
     } catch { $("ver").textContent = "The firmware file is missing."; return; }
   }
-  $("ver").textContent = "Version " + image.version + "."; ready();
+  const v = $("ver");
+  if (/^\d+\.\d+\.\d+$/.test(image.version)) {
+    const a = document.createElement("a");
+    a.href = "https://github.com/legion1581/qingping-air-monitor-lite-firmware/releases/tag/v" + image.version; a.textContent = "What's new";
+    const b = document.createElement("b"); b.textContent = "version " + image.version;
+    v.append("This will install ", b, ", the latest release. ", a);
+    $("go").textContent = "Connect and install " + image.version;
+  } else v.textContent = "Version " + image.version + ".";
+  ready();
 })();

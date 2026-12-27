@@ -10,6 +10,19 @@ services:
     volumes: ["./site:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
     mem_limit: 64m
     logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
+  updater:
+    image: curlimages/curl:latest
+    container_name: aqm-lite-updater
+    restart: always
+    init: true
+    read_only: true
+    user: "100:101"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["sh", "/update.sh"]
+    volumes: ["./site:/site", "./update.sh:/update.sh:ro"]
+    mem_limit: 64m
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
   relay:
     image: eclipse-mosquitto:2
     container_name: aqm-lite-relay
