@@ -34,18 +34,8 @@
 
 ## Games
 
-| Game | Control | What to look for |
-|---|---|---|
-| Robo Run | touch: jump, hold: higher, again in the air: jets | crates, pits and drones; coin chains; S = shield |
-| Bounce Ball | slide the paddle | nine walls, bricks that take two hits; W wide, M more balls, S slow, F fire, + a spare ball |
-| Highway | slide to a lane | coins mark the way; close calls pay; N = nitro, S = shield; blinking cars change lanes |
-| Sky Hop | tap: lift; hold: glide | the middle of a gap pays; coins; S = shield; medals at 20, 60 and 120 |
-| Star Guard | slide the ship, it fires by itself | rocks break into smaller ones |
-| Bubble Pop | slide: aim; lift: shoot | three of a kind pop, what hung on them falls; misses push in a new row; a drop of six earns a bomb |
-| Robo Sling | slide: angle, slide again: pull; touch in flight: the trick | knock the drones out of 15 forts; D dashes, B blows up, S splits; TNT, helmets, floaters; every fifth fort is a checkpoint |
-
-Hold the middle to leave a game when no round is on. `firmware/test/games/build.sh OUT` builds bots that
-play them (all but Star Guard) on a PC, to check they stay fair.
+Seven of them, under Settings → Games: Robo Run, Bounce Ball, Highway, Sky Hop, Star Guard, Bubble Pop and
+Robo Sling. [See each one played, with its controls](games.md).
 
 ## Sensors
 

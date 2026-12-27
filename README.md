@@ -19,11 +19,11 @@ no account, no app.
 - 🏠 **Apple Home**: certified HomeKit pairing
 - 🔌 **Home Assistant**: MQTT, and a Bluetooth proxy for the devices nearby
 - 🌐 **Web page**: live readings, 30 days of history, every setting
-- 📟 **New screen**: tiles, a page per reading, weather, graphs, and seven games
+- 📟 **New screen**: tiles, a page per reading, weather, graphs, and [seven games](docs/games.md)
 - ⬆️ **Easy updates**: one tap, straight from this repository
 
 <table><tr>
-<td width="57%"><img src="assets/demo.gif" alt="On the device: start-up logo, turning tiles, a page per reading, settings, typing a Wi-Fi password, five games and an update"></td>
+<td width="57%"><img src="assets/demo.gif" alt="On the device: start-up logo, turning tiles, a page per reading with trend arrows, weather, settings, typing a Wi-Fi password, three of the games and an update"></td>
 <td width="43%"><img src="assets/web-tour.gif" alt="The web page: live readings, history graphs, settings, status and dark mode"></td>
 </tr><tr>
 <td align="center"><b>On the device</b></td><td align="center"><b>The web page</b></td>
