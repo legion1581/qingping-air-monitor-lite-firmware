@@ -4,7 +4,7 @@ Small containers: `web` (nginx, the page and the firmware file), `updater` (ever
 release if its checksum is right) and, if wanted, `relay` (Mosquitto, only for installs).
 
     /opt/aqm-lite/   docker-compose.yml  nginx.conf  mosquitto.conf  acl  update.sh
-    /opt/aqm-lite/site/   index.html  flasher.js  device.jpg  hold-strip.gif  manifest.json  cgdn1-X.Y.Z.ota.bin
+    /opt/aqm-lite/site/   index.html  flasher.js  device.webp  hold-strip.gif  manifest.json  cgdn1-X.Y.Z.ota.bin
 
     chown 100:101 site site/manifest.json    # the updater writes here
     docker compose up -d                     # the page only, on 127.0.0.1:8092
