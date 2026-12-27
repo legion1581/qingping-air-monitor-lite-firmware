@@ -16,7 +16,7 @@
 Replaces the original firmware of the air monitor. Everything runs on your own network: no cloud,
 no account, no app.
 
-- 🏠 **Apple Home**: certified HomeKit pairing
+- 🏠 **Apple Home**: certified HomeKit pairing, using the board's own hardware Apple MFi chip
 - 🔌 **Home Assistant**: MQTT, and a Bluetooth proxy for the devices nearby
 - 🌐 **Web page**: live readings, 30 days of history, every setting
 - 📟 **New screen**: tiles, a page per reading, weather, graphs, and [seven games](docs/games.md)
