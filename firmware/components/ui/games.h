@@ -41,3 +41,8 @@ int game_star_best(void);
 // falls. New rows push in after a few misses; a big drop earns a bomb.
 void game_bubble(QueueHandle_t touch_q, uint8_t *fb, void (*show)(const uint8_t *fb));
 int game_bubble_best(void);
+
+// Robo Sling: fling round robots at forts of tumbling blocks and knock out the drones inside; one
+// slide sets the angle, the next the pull, and a touch in flight sets off the robot's trick.
+void game_sling(QueueHandle_t touch_q, uint8_t *fb, void (*show)(const uint8_t *fb));
+int game_sling_best(void);

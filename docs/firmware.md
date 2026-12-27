@@ -14,7 +14,7 @@
 
 - An arrow beside a reading shows when it is rising or falling.
 - The settings menu has the display, pages, status light, night mode, network, HomeKit, battery,
-  About, and six games (below).
+  About, and seven games (below).
 - The status bar hides after 30 seconds, so the readings fill the screen.
 - Network → Join network: the networks around, strongest first. A secure one opens a keyboard
   on the strip: slide to a character (shown large), lift to type it; the cells at the ends switch
@@ -42,6 +42,7 @@
 | Sky Hop | tap: lift; hold: glide | the middle of a gap pays; coins; S = shield; medals at 20, 60 and 120 |
 | Star Guard | slide the ship, it fires by itself | rocks break into smaller ones |
 | Bubble Pop | slide: aim; lift: shoot | three of a kind pop, what hung on them falls; misses push in a new row; a drop of six earns a bomb |
+| Robo Sling | slide: angle, slide again: pull; touch in flight: the trick | knock the drones out of ten forts; D dashes, B blows up |
 
 Hold the middle to leave a game when no round is on. `firmware/test/games/build.sh OUT` builds bots that
 play them (all but Star Guard) on a PC, to check they stay fair.

@@ -19,7 +19,7 @@ no account, no app.
 - 🏠 **Apple Home**: certified HomeKit pairing
 - 🔌 **Home Assistant**: MQTT, and a Bluetooth proxy for the devices nearby
 - 🌐 **Web page**: live readings, 30 days of history, every setting
-- 📟 **New screen**: tiles, a page per reading, weather, graphs, and six games
+- 📟 **New screen**: tiles, a page per reading, weather, graphs, and seven games
 - ⬆️ **Easy updates**: one tap, straight from this repository
 
 <table><tr>

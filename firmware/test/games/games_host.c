@@ -121,6 +121,9 @@ static void bot(void) {
   point(best_u + jit() * 0.4);
 }
 static int score(void) { return W->score; }
+#elif GAME == 6  // Robo Sling; NOISE_MS -1 checks every fort, -2 measures how hard they are
+#include "sling_bot.h"
+static int score(void) { return W->score; }
 #else  // Sky Hop
 // SKY_GAP: least ms between two taps (the strip and a finger manage about 400); SKY_LAG: ms from
 // seeing it to touching.
@@ -167,6 +170,10 @@ static void show(const uint8_t *f) {
 }
 int main(int c, char **v) {
   rng = (uint32_t)atoi(v[1]) * 7919 + 1, brng = rng, runs_max = atoi(v[2]), noise_ms = atoi(v[3]), noise = noise_ms / 1000.0;
+#if GAME == 6
+  if (noise_ms == -2) return spread(), 0;
+  if (noise_ms < 0) return check();
+#endif
   if (c > 4) out = fopen(v[4], "wb"), every = atoi(v[5]), max_frames = atoi(v[6]);
   FN(0, fb, show);
   if (out) fclose(out);
