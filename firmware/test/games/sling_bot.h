@@ -6,15 +6,15 @@ static double run_shot(float a, float p, float trick_t, int *left) {
   int was = W->score, f0 = foes();
   W->ang = a, W->pull = p; launch();
   float extra = 0;
-  while (!settled() && W->b[1].on + W->awake && extra < 0.6f) { if (trick_t > 0 && W->t_fly >= trick_t) trick(); physics(); if (!foes()) extra += H; }
+  while (!settled() && extra < 0.6f) { if (trick_t > 0 && W->t_fly >= trick_t) trick(); physics(); if (!foes()) extra += H; }
   int f = foes(); double v = (f0 - f) * 1000 + (W->score - was);
   last_t = W->t_fly; *W = keep; *left = f; return v;
 }
 static try_t solve(void) {
   try_t b = {-1e9, .5, .5, 0, 99};
-  int nt = ammo() == 'R' ? 1 : 3;
+  int nt = ammo() == 'R' ? 1 : 4;
   for (int i = 0; i <= 14; i++) for (int j = 0; j <= 9; j++) for (int k = 0; k < nt; k++) {
-    int left; float a = i / 14.0f, p = j / 9.0f, t = k * 0.35f; double v = run_shot(a, p, t, &left);
+    int left; float a = i / 14.0f, p = j / 9.0f, t = k * 0.3f; double v = run_shot(a, p, t, &left);
     if (v > b.val) b = (try_t){v, a, p, t, left};
   }
   return b;
@@ -38,7 +38,7 @@ static int check(void) {
     int f0 = foes(); float worst = 0; world_t was = *W;
     W->awake = true;
     for (int k = 0; k < 400; k++) physics();
-    for (int i = 2; i < W->n; i++) { float d = hypotf(W->b[i].x - was.b[i].x, W->b[i].y - was.b[i].y); if (!W->b[i].on) d = 99; if (d > worst) worst = d; }
+    for (int i = 2; i < W->n; i++) { float d = hypotf(W->b[i].x - was.b[i].x, W->b[i].y - was.b[i].y); if (!W->b[i].on) d = 99; if (was.b[i].floats) d = 0; if (d > worst) worst = d; }
     int still = foes(); load(); W->score = 0;
     char how[80] = ""; int shots = 0;
     while (ammo() && foes()) {

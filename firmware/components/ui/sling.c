@@ -1,7 +1,8 @@
 // Robo Sling (games.h): fling round robots at forts and knock out the rogue drones in them. The
 // strip has one axis, so a shot takes two slides: the first sets the angle, the second the pull;
 // a short tap keeps the last value. A touch in flight sets off the robot's trick: D dashes, B
-// blows up. The blocks are rigid bodies that tip, slide and break (contacts solved with
+// blows up, S splits in three. Some drones wear a helmet (two hits), some float up and down, and
+// crates of TNT go off when hit hard. Every fifth fort is a checkpoint. The blocks are rigid bodies that tip, slide and break (contacts solved with
 // accumulated impulses, the way small 2-D engines do it). Nothing moves until something is hit,
 // so a fort stands still while you aim.
 #include <math.h>
@@ -18,6 +19,7 @@
 #include "gamefx.h"
 #include "games.h"
 #include "gfx.h"
+#include "settings.h"
 
 static const char *TAG = "sling";
 
@@ -33,33 +35,40 @@ static const char *TAG = "sling";
 #define ANG_MAX 1.35f
 #define V_MIN 90.0f
 #define V_MAX 255.0f
-#define MAX_BODY 22
-#define MAX_CON 72
+#define MAX_BODY 28
+#define MAX_CON 80
 #define HARMLESS 28.0f    // an impulse up to this does no damage
 #define BLAST_R 24
+#define TNT_R 34
+#define HELMET_HP 90.0f
+#define FOE_HP 14.0f
+#define BOB 9.0f          // px a floating drone moves either way
+#define BOB_W 1.9f        // rad/s
+#define CHECKPOINT 5
 #define HEARTS 3
 #define LIFT_US 70000
 #define HIST 12
 #define AWAY_US 120000000LL
 
-enum { GROUND_B, WOOD, GLASS, STONE, FOE, BOT };
+enum { GROUND_B, WOOD, GLASS, STONE, TNT, FOE, BOT };
 typedef struct {
   uint8_t kind;           // GROUND_B .. BOT
-  bool on, round;
+  bool on, round, helmet, floats;
   float x, y, a, vx, vy, w, hw, hh, im, ii, hp, c, s;
+  float y0, safe;         // a floating drone's height; no harm until this time
 } body_t;
 typedef struct {
   uint8_t a, b, id;
-  float x, y, nx, ny, pen, pn, pt, mn, mt, bias;
+  float x, y, nx, ny, pen, pn, pt, mn, mt, bias, knock;
 } con_t;
 typedef struct {
   fx_t fx;
   gin_t in;
   body_t b[MAX_BODY];     // 0 the ground, 1 the robot
   con_t con[MAX_CON], old[MAX_CON];
-  int n, n_con, n_old;
+  int n, n_fort, n_con, n_old, kills;
   bool awake, touched, used;
-  float acc, t_fly, t_calm, t_hit;
+  float acc, t_fly, t_calm, t_hit, t_world;
   struct { int64_t t; float v; } hist[HIST];
   int hist_n;
   bool armed, moved;
@@ -78,30 +87,53 @@ typedef enum { READY, ANGLE, PULL, OVER, FLY } state_t;
 
 // ---- the forts: kind, centre x, height of the underside over the ground, width, height
 
+// w wood, g glass, s stone, t TNT, o a drone, a one with a helmet, f one that floats
 typedef struct { char k; uint8_t x, b, w, h; } piece_t;
-typedef struct { const char *shots; piece_t p[17]; } fort_t;
+typedef struct { const char *shots, *hint; piece_t p[17]; } fort_t;
 static const fort_t FORTS[] = {
-    {"RRR", {{'w', 104, 0, 5, 18}, {'w', 126, 0, 5, 18}, {'w', 115, 18, 32, 5}, {'o', 115, 23, 10, 10}}},
-    {"RRR", {{'w', 104, 0, 5, 16}, {'w', 126, 0, 5, 16}, {'w', 115, 16, 30, 5}, {'o', 115, 0, 10, 10},
-             {'g', 107, 21, 5, 14}, {'g', 123, 21, 5, 14}, {'w', 115, 35, 24, 5}, {'o', 115, 21, 10, 10}}},
-    {"DRR", {{'s', 88, 0, 8, 28}, {'o', 104, 0, 10, 10}, {'w', 130, 0, 5, 20}, {'w', 150, 0, 5, 20},
-             {'w', 140, 20, 28, 5}, {'o', 140, 25, 10, 10}}},
-    {"DRR", {{'g', 110, 0, 5, 20}, {'g', 130, 0, 5, 20}, {'w', 120, 20, 28, 5}, {'g', 112, 25, 5, 20},
-             {'g', 128, 25, 5, 20}, {'w', 120, 45, 24, 5}, {'o', 120, 50, 10, 10}, {'o', 120, 0, 10, 10}}},
-    {"RBR", {{'s', 104, 0, 6, 20}, {'s', 134, 0, 6, 20}, {'w', 119, 20, 40, 6}, {'o', 113, 0, 10, 10},
-             {'o', 125, 0, 10, 10}, {'o', 119, 26, 10, 10}}},
-    {"DRBR", {{'s', 96, 0, 10, 38}, {'o', 96, 38, 10, 10}, {'s', 134, 0, 10, 26}, {'o', 134, 26, 10, 10},
-              {'o', 115, 0, 10, 10}}},
-    {"RBDR", {{'w', 98, 0, 12, 12}, {'w', 111, 0, 12, 12}, {'w', 124, 0, 12, 12}, {'g', 104, 12, 12, 12},
-              {'g', 118, 12, 12, 12}, {'w', 111, 24, 12, 12}, {'o', 111, 36, 10, 10}, {'o', 145, 0, 10, 10}}},
-    {"DBRR", {{'w', 88, 0, 5, 20}, {'w', 108, 0, 5, 20}, {'s', 98, 20, 28, 5}, {'o', 98, 0, 10, 10},
-              {'g', 130, 0, 5, 24}, {'g', 150, 0, 5, 24}, {'w', 140, 24, 28, 5}, {'o', 140, 0, 10, 10},
-              {'o', 140, 29, 10, 10}}},
-    {"RDB", {{'s', 98, 0, 8, 32}, {'s', 146, 0, 8, 32}, {'w', 122, 32, 60, 5}, {'o', 110, 37, 10, 10},
-              {'o', 134, 37, 10, 10}, {'o', 122, 0, 10, 10}, {'g', 122, 37, 6, 16}}},
-    {"DRBR", {{'s', 92, 0, 8, 22}, {'w', 114, 0, 5, 22}, {'w', 132, 0, 5, 22}, {'s', 153, 0, 8, 22},
-               {'w', 103, 22, 30, 5}, {'w', 142, 22, 30, 5}, {'o', 103, 27, 10, 10}, {'o', 142, 27, 10, 10},
-               {'o', 123, 0, 10, 10}, {'g', 92, 27, 5, 16}, {'g', 153, 27, 5, 16}}},
+    {"RRR", "wood gives, if you hit it hard",
+     {{'w', 102, 0, 7, 20}, {'w', 128, 0, 7, 20}, {'w', 115, 20, 40, 6}, {'o', 115, 26, 10, 10}, {'o', 115, 0, 10, 10}}},
+    {"RRR", "glass shatters",
+     {{'g', 102, 0, 7, 26}, {'g', 128, 0, 7, 26}, {'w', 115, 26, 40, 6}, {'o', 115, 32, 10, 10}, {'o', 115, 0, 10, 10},
+      {'s', 82, 0, 8, 16}}},
+    {"DRRR", "stone holds: go over it",
+     {{'s', 84, 0, 9, 42}, {'o', 101, 0, 10, 10}, {'w', 126, 0, 7, 22}, {'w', 148, 0, 7, 22}, {'w', 137, 22, 36, 6},
+      {'o', 137, 28, 10, 10}}},
+    {"RRR", "TNT goes off when hit",
+     {{'s', 92, 0, 8, 34}, {'t', 107, 0, 12, 12}, {'o', 122, 0, 10, 10}, {'s', 140, 0, 9, 34}, {'o', 140, 34, 10, 10},
+      {'w', 107, 12, 14, 8}}},
+    {"DRR", "this one floats: time it",
+     {{'f', 104, 50, 10, 10}, {'w', 122, 0, 7, 32}, {'o', 138, 0, 10, 10}, {'w', 152, 0, 7, 32}, {'w', 137, 32, 40, 6}}},
+    {"RBR", "B: touch in flight to blow up",
+     {{'s', 98, 0, 8, 22}, {'s', 138, 0, 8, 22}, {'s', 118, 22, 50, 7}, {'o', 111, 0, 10, 10}, {'o', 125, 0, 10, 10},
+      {'o', 118, 29, 10, 10}}},
+    {"SRR", "S: touch in flight to split",
+     {{'s', 86, 0, 9, 22}, {'o', 86, 22, 10, 10}, {'s', 113, 0, 9, 38}, {'o', 113, 38, 10, 10}, {'s', 142, 0, 9, 22},
+      {'o', 142, 22, 10, 10}}},
+    {"RDR", "a helmet takes two hits",
+     {{'w', 102, 0, 7, 22}, {'w', 130, 0, 7, 22}, {'w', 116, 22, 42, 6}, {'a', 116, 28, 10, 10}, {'o', 116, 0, 10, 10},
+      {'s', 82, 0, 8, 20}}},
+    {"DRSB", "three floors",
+     {{'w', 106, 0, 7, 18}, {'w', 132, 0, 7, 18}, {'w', 119, 18, 38, 6}, {'g', 107, 24, 7, 18}, {'g', 131, 24, 7, 18},
+      {'w', 119, 42, 36, 6}, {'o', 119, 0, 10, 10}, {'o', 119, 24, 10, 10}, {'a', 119, 48, 10, 10}, {'s', 84, 0, 8, 26}}},
+    {"RDBR", "the castle",
+     {{'s', 90, 0, 9, 30}, {'s', 148, 0, 9, 30}, {'w', 119, 30, 72, 6}, {'o', 106, 36, 10, 10}, {'o', 132, 36, 10, 10},
+      {'t', 119, 0, 12, 12}, {'a', 134, 0, 10, 10}, {'g', 119, 36, 7, 18}}},
+    {"SDR", "a pit and two floaters",
+     {{'s', 98, 0, 9, 44}, {'s', 124, 0, 9, 44}, {'o', 111, 0, 10, 10}, {'f', 80, 74, 10, 10}, {'f', 146, 52, 10, 10}}},
+    {"RBR", "a chain",
+     {{'s', 78, 0, 8, 24}, {'t', 96, 0, 12, 12}, {'t', 128, 0, 12, 12}, {'w', 112, 12, 46, 6}, {'o', 112, 18, 10, 10},
+      {'a', 112, 0, 10, 10}, {'o', 148, 0, 10, 10}}},
+    {"DBSR", "the pyramid",
+     {{'s', 94, 0, 12, 12}, {'g', 107, 0, 12, 12}, {'s', 120, 0, 12, 12}, {'g', 100, 12, 12, 12}, {'s', 114, 12, 12, 12},
+      {'a', 107, 24, 10, 10}, {'o', 138, 0, 10, 10}, {'f', 148, 56, 10, 10}}},
+    {"RDSB", "the bridge",
+     {{'s', 90, 0, 9, 40}, {'s', 148, 0, 9, 40}, {'w', 119, 40, 70, 6}, {'a', 104, 46, 10, 10}, {'a', 134, 46, 10, 10},
+      {'o', 119, 0, 10, 10}, {'f', 119, 76, 10, 10}}},
+    {"RSDRB", "the last one",
+     {{'s', 86, 0, 9, 36}, {'s', 151, 0, 9, 36}, {'w', 106, 0, 7, 16}, {'w', 132, 0, 7, 16}, {'w', 119, 16, 38, 6},
+      {'a', 119, 22, 10, 10}, {'o', 119, 0, 10, 10}, {'w', 118, 36, 76, 6}, {'o', 100, 42, 10, 10}, {'a', 136, 42, 10, 10},
+      {'g', 118, 42, 7, 16}, {'f', 118, 80, 10, 10}}},
 };
 #define N_FORTS ((int)(sizeof FORTS / sizeof FORTS[0]))
 
@@ -111,7 +143,8 @@ static void turn(body_t *b) { b->c = cosf(b->a), b->s = sinf(b->a); }
 
 static body_t *add(uint8_t kind, float x, float y, float w, float h) {
   if (W->n >= MAX_BODY) return NULL;
-  static const float DENS[] = {0, 0.010f, 0.009f, 0.018f, 0.012f, 0.034f}, HP[] = {0, 170, 45, 520, 14, 1e9f};
+  static const float DENS[] = {0, 0.011f, 0.009f, 0.075f, 0.010f, 0.012f, 0.026f},
+                     HP[] = {0, 190, 40, 1200, 30, FOE_HP, 1e9f};
   body_t *b = &W->b[W->n++];
   *b = (body_t){.kind = kind, .on = true, .round = kind >= FOE, .x = x, .y = y, .hw = w / 2, .hh = h / 2, .hp = HP[kind]};
   float m = w * h * DENS[kind];
@@ -243,34 +276,52 @@ static float eff(const con_t *c, float dx, float dy) {
   return 1 / (a->im + b->im + ka * ka * a->ii + kb * kb * b->ii);
 }
 
+static void blast(float x, float y, float reach_max, float force);
+
 static void broke(body_t *b) {
-  static const int PTS[] = {0, 20, 10, 40, 100, 0};
+  static const int PTS[] = {0, 20, 10, 40, 30, 100, 0};
   b->on = false;
-  W->score += PTS[b->kind];
-  if (b->kind != FOE) W->broken++;
-  fx_burst(&W->fx, W->in.now, b->x, b->y, b->kind == FOE ? 9 : 6, b->kind == FOE ? 90 : 65, 160);
-  if (b->kind == FOE) fx_pop(&W->fx, W->in.now, b->x, b->y - 14, "+100");
+  if (b->kind != FOE) {
+    W->score += PTS[b->kind];
+    fx_burst(&W->fx, W->in.now, b->x, b->y, 6, 65, 160);
+    if (b->kind == TNT) blast(b->x, b->y, TNT_R, 170);
+    return;
+  }
+  int pts = PTS[FOE] * ++W->kills;  // more than one with a shot counts double, triple ...
+  W->score += pts;
+  fx_burst(&W->fx, W->in.now, b->x, b->y, 9, 90, 160);
+  char s[12];
+  snprintf(s, sizeof s, "+%d", pts);
+  fx_pop(&W->fx, W->in.now, b->x, b->y - 14, s);
 }
 
 static void hurt(body_t *b, float d) {
-  if (!b->on || b->kind == GROUND_B || b->kind == BOT || d <= 0) return;
+  if (!b->on || b->kind == GROUND_B || b->kind == BOT || d <= 0 || W->t_world < b->safe) return;
   b->hp -= d;
+  if (b->helmet && b->hp <= FOE_HP) {  // the helmet takes this one
+    b->helmet = false;
+    b->hp = FOE_HP;
+    b->safe = W->t_world + 0.35f;
+    fx_burst(&W->fx, W->in.now, b->x, b->y - 5, 5, 80, 200);
+    return;
+  }
   if (b->hp <= 0) broke(b);
 }
 
-static void blast(float x, float y) {
+static void blast(float x, float y, float reach_max, float force) {
   W->awake = true;
-  for (int i = 2; i < W->n; i++) {
+  for (int i = 1; i < W->n; i++) {
     body_t *b = &W->b[i];
     if (!b->on) continue;
     float dx = b->x - x, dy = b->y - y, d = sqrtf(dx * dx + dy * dy) + 0.1f;
     float reach = d - fminf(b->hw, b->hh);
-    if (reach > BLAST_R) continue;
-    float k = 1 - fmaxf(0, reach) / (BLAST_R * 1.4f);
-    b->vx += dx / d * 130 * k, b->vy += dy / d * 130 * k - 30 * k, b->w += (dx > 0 ? 3 : -3) * k;
+    if (reach > reach_max) continue;
+    float k = 1 - fmaxf(0, reach) / (reach_max * 1.4f);
+    b->floats = false;
+    float f = b->kind == STONE ? 0.3f * k : k;
+    b->vx += dx / d * force * f, b->vy += dy / d * force * f - 30 * f, b->w += (dx > 0 ? 3 : -3) * f;
     hurt(b, 230 * k);
   }
-  W->b[1].on = false;
   fx_burst(&W->fx, W->in.now, x, y, 22, 150, 0);
   fx_shake(&W->fx, W->in.now, 260);
 }
@@ -282,7 +333,16 @@ static void trick(void) {
   if (W->used || !b->on) return;
   if (ammo() == 'B') {
     W->used = true;
-    blast(b->x, b->y);
+    b->on = false;
+    blast(b->x, b->y, BLAST_R, 130);
+  } else if (ammo() == 'S' && !W->touched) {
+    W->used = true;
+    float vx = b->vx, vy = b->vy, x = b->x, y = b->y;
+    for (int k = -1; k <= 1; k += 2) {
+      body_t *o = add(BOT, x - vy * 0.03f * k, y + vx * 0.03f * k, 7, 7);
+      if (o) o->vx = vx - vy * 0.22f * k, o->vy = vy + vx * 0.22f * k;
+    }
+    W->awake = true;  // more than one flies now
   } else if (ammo() == 'D' && !W->touched) {
     W->used = true;
     float v = sqrtf(b->vx * b->vx + b->vy * b->vy) + 1;
@@ -293,10 +353,12 @@ static void trick(void) {
 
 static void physics(void) {
   body_t *bot = &W->b[1];
-  W->t_fly += H;
+  W->t_fly += H, W->t_world += H;
   for (int i = 1; i < W->n; i++) {
     body_t *b = &W->b[i];
-    if (b->on && (i == 1 || W->awake)) b->vy += G * H;
+    if (!b->on) continue;
+    if (b->floats) b->vx = 0, b->w = 0, b->vy = (b->y0 + BOB * sinf(BOB_W * (W->t_world + H)) - b->y) / H;
+    else if (i == 1 || W->awake) b->vy += G * H;
   }
   memcpy(W->old, W->con, sizeof(con_t) * W->n_con);
   W->n_old = W->n_con, W->n_con = 0;
@@ -313,7 +375,14 @@ static void physics(void) {
   }
   for (int k = 0; k < W->n_con; k++) {
     con_t *c = &W->con[k];
-    c->mn = eff(c, c->nx, c->ny), c->mt = eff(c, -c->ny, c->nx);
+    W->b[c->a].floats = W->b[c->b].floats = false;  // knocked out of the air
+    c->mn = eff(c, c->nx, c->ny);
+    float in = -slip(c, c->nx, c->ny);  // how hard they meet; weight at rest does no harm
+    c->knock = in > 10 ? c->mn * in : 0;
+  }
+  for (int k = 0; k < W->n_con; k++) {
+    con_t *c = &W->con[k];
+    c->mt = eff(c, -c->ny, c->nx);
     c->bias = 0.18f / H * fmaxf(0, c->pen - 0.12f);
     if (c->bias > 60) c->bias = 60;
     float v = slip(c, c->nx, c->ny);
@@ -332,13 +401,13 @@ static void physics(void) {
     }
   }
   for (int k = 0; k < W->n_con; k++) {
-    float d = W->con[k].pn - HARMLESS;
+    float d = W->con[k].knock - HARMLESS;
     if (d > 0) hurt(&W->b[W->con[k].a], d), hurt(&W->b[W->con[k].b], d);
   }
   float fastest = 0;
   for (int i = 1; i < W->n; i++) {
     body_t *b = &W->b[i];
-    if (!b->on || (i > 1 && !W->awake)) continue;
+    if (!b->on || (i > 1 && !W->awake && !b->floats)) continue;
     b->w *= b->round ? 0.985f : 0.998f;
     if (b->round && b->y + b->hw > GROUND - 1) b->vx *= 0.975f, b->w *= 0.975f;  // rolling out
     b->x += b->vx * H, b->y += b->vy * H, b->a += b->w * H;
@@ -348,11 +417,11 @@ static void physics(void) {
       b->on = false;
     }
     float v = fabsf(b->vx) + fabsf(b->vy) + fabsf(b->w) * 5;
-    if (i == 1 && W->touched && W->t_fly - W->t_hit > 1.2f) continue;  // nobody waits for a rolling robot
+    if (b->floats || (b->kind == BOT && W->touched && W->t_fly - W->t_hit > 1.2f)) continue;  // nobody waits for a rolling robot
     if (v > fastest) fastest = v;
   }
   W->t_calm = fastest < 7 ? W->t_calm + H : 0;
-  if (ammo() == 'B' && !W->used && W->touched && W->t_fly - W->t_hit > 0.45f) trick();
+  if (ammo() == 'B' && !W->used && W->touched && W->t_fly - W->t_hit > 0.45f) trick();  // a fuse, once it has hit
 }
 
 static bool settled(void) { return W->t_calm > 0.35f || W->t_fly > 7.0f; }
@@ -366,8 +435,15 @@ static void load(void) {
   add(BOT, SLING_X, SLING_Y, 9, 9)->on = false;
   for (int i = 0; i < 17 && f->p[i].k; i++) {
     const piece_t *p = &f->p[i];
-    add(p->k == 'w' ? WOOD : p->k == 'g' ? GLASS : p->k == 's' ? STONE : FOE, p->x, GROUND - p->b - p->h / 2.0f, p->w, p->h);
+    int kind = p->k == 'w' ? WOOD : p->k == 'g' ? GLASS : p->k == 's' ? STONE : p->k == 't' ? TNT : FOE;
+    body_t *b = add(kind, p->x, GROUND - p->b - p->h / 2.0f, p->w, p->h);
+    if (!b) break;
+    b->y0 = b->y;
+    b->floats = p->k == 'f';
+    b->helmet = p->k == 'a';
+    if (b->helmet) b->hp = HELMET_HP;
   }
+  W->n_fort = W->n;
   strlcpy(W->queue, f->shots, sizeof W->queue);
   size_t len = strlen(W->queue);
   if (W->level > N_FORTS && len > 2) W->queue[len - 1] = 0;  // the second time round: a shot less
@@ -384,10 +460,10 @@ static void velocity(float *vx, float *vy) {
 
 static void launch(void) {
   body_t *b = &W->b[1];
-  int n = W->n;
   W->n = 1;
   b = add(BOT, SLING_X, SLING_Y, 9, 9);
-  W->n = n;
+  W->n = W->n_fort;
+  W->kills = 0;
   velocity(&b->vx, &b->vy);
   b->w = 6;
   W->awake = W->touched = W->used = false;
@@ -396,8 +472,11 @@ static void launch(void) {
 }
 
 static void rest(void) {  // all still: ready for the next shot
-  if (W->b[1].on) fx_burst(&W->fx, W->in.now, W->b[1].x, W->b[1].y, 6, 45, 0);
+  for (int i = 1; i < W->n; i++) {
+    if (W->b[i].on && W->b[i].kind == BOT) fx_burst(&W->fx, W->in.now, W->b[i].x, W->b[i].y, 6, 45, 0);
+  }
   W->b[1].on = W->awake = false;
+  W->n = W->n_fort;
   for (int i = 1; i < W->n; i++) W->b[i].vx = W->b[i].vy = W->b[i].w = 0;
   W->n_con = 0;
 }
@@ -427,6 +506,10 @@ static bool slide(float *v) {
 
 static state_t step(state_t st) {
   int64_t now = W->in.now;
+  if (st != FLY) {
+    W->t_world += W->in.dt;
+    for (int i = 2; i < W->n; i++) if (W->b[i].floats) W->b[i].y = W->b[i].y0 + BOB * sinf(BOB_W * W->t_world);
+  }
   if (st == ANGLE) return slide(&W->ang) ? PULL : ANGLE;
   if (st == PULL) {
     if (!slide(&W->pull)) return PULL;
@@ -451,6 +534,11 @@ static state_t step(state_t st) {
     W->score += 150 * spare;
     ESP_LOGI(TAG, "level %d done with %d to spare, %d points", W->level, spare, W->score);
     W->level++;
+    if (W->level % CHECKPOINT == 1) {  // a new round starts from here
+      char cp[24];
+      snprintf(cp, sizeof cp, "%d %d", W->level > N_FORTS ? 1 : W->level, W->level > N_FORTS ? 0 : W->score);
+      settings_set_str("sling_cp", cp);
+    }
     load();
     if (spare) {
       char s[12];
@@ -469,6 +557,8 @@ static state_t step(state_t st) {
 // ---- drawing
 
 static void draw_box(const body_t *b) {
+  static const float FULL[] = {1, 190, 40, 1200, 30};
+  const float full = FULL[b->kind];
   float rx = b->hw * fabsf(b->c) + b->hh * fabsf(b->s), ry = b->hw * fabsf(b->s) + b->hh * fabsf(b->c);
   for (int y = (int)floorf(b->y - ry); y <= (int)(b->y + ry); y++) {
     if (y < TOP || y >= GFX_H) continue;
@@ -478,17 +568,19 @@ static void draw_box(const body_t *b) {
       float u = dx * b->c + dy * b->s, v = -dx * b->s + dy * b->c;
       float eu = b->hw - fabsf(u), ev = b->hh - fabsf(v);
       if (eu < 0 || ev < 0) continue;
-      bool on = eu < 1 || ev < 1;
-      float along = b->hw > b->hh ? u : v, across = b->hw > b->hh ? v : u;
-      if (b->kind == STONE) on = on || !(fabsf(across) < 1 && ((int)(along + 64) % 7) < 2);  // solid, pitted
-      else if (b->kind == WOOD) on = on || (fabsf(across) < 0.6f && ((int)(along + 64) % 6) < 4);  // grain
-      else on = on && ((int)(u + 64) + (int)(v + 64)) % 4 != 0;  // glass: a light outline
+      float e = fminf(eu, ev);
+      bool on = e < 1, worn = b->hp < 0.55f * full;
+      if (b->kind == STONE) on = !(e >= 1 && e < 2);                 // solid white in a dark seam
+      else if (b->kind == WOOD) on = on || fabsf(b->hw > b->hh ? v : u) < 0.6f;  // a plank, one grain
+      else if (b->kind == GLASS) on = (e < 1 && ((x + y) & 1)) || (e >= 2 && ((int)(u + v + 64.5f) % 9) == 0);  // a dotted pane, a glint
+      else on = on || fabsf(fabsf(u) - fabsf(v)) < 0.8f;             // TNT: a crossed crate
+      if (worn && ((int)(u * 1.7f + v * 0.9f + 64) % 5) == 0) on = !on;  // cracks
       if (on) gfx_pixel(x, y, 15);
     }
   }
 }
 
-static void draw_foe(int x, int y, int64_t now) {  // a rogue drone: aerial, slanted eyes
+static void draw_foe(int x, int y, bool helmet, bool floats, int64_t now) {  // a rogue drone: aerial, slanted eyes
   for (int j = -5; j <= 5; j++) {
     for (int i = -5; i <= 5; i++) {
       int d = i * i + j * j;
@@ -500,7 +592,15 @@ static void draw_foe(int x, int y, int64_t now) {  // a rogue drone: aerial, sla
     gfx_pixel(x + 3, y - 2, 15), gfx_pixel(x + 2, y - 1, 15), gfx_pixel(x + 2, y, 15);
   }
   gfx_hline(x - 1, y + 3, 3, 15);
-  gfx_pixel(x, y - 6, 15), gfx_pixel(x - 1, y - 7, 15), gfx_pixel(x + 1, y - 7, 15);
+  if (helmet) {  // a steel dome
+    for (int j = -6; j <= -3; j++) gfx_hline(x - (j == -6 ? 3 : 6 + j / 5), y + j, 2 * (j == -6 ? 3 : 6 + j / 5) + 1, 15);
+    gfx_hline(x - 6, y - 3, 13, 15);
+  } else if (floats) {  // a rotor
+    int r = (now / 50000) & 1 ? 6 : 3;
+    gfx_pixel(x, y - 6, 15), gfx_hline(x - r, y - 7, 2 * r + 1, 15);
+  } else {
+    gfx_pixel(x, y - 6, 15), gfx_pixel(x - 1, y - 7, 15), gfx_pixel(x + 1, y - 7, 15);
+  }
 }
 
 static void draw_bot(int x, int y, char kind, int64_t now) {  // 9 x 9 round x, y
@@ -514,6 +614,9 @@ static void draw_bot(int x, int y, char kind, int64_t now) {  // 9 x 9 round x, 
   } else if (kind == 'D') {  // an arrow
     gfx_pixel(x - 1, y - 2, 0), gfx_pixel(x, y - 1, 0), gfx_pixel(x + 1, y, 0), gfx_pixel(x, y + 1, 0), gfx_pixel(x - 1, y + 2, 0);
     gfx_pixel(x - 5, y - 2, 15), gfx_pixel(x - 5, y + 2, 15);
+  } else if (kind == 'S') {  // three in one
+    gfx_fill(x, y - 4, 1, 4, 0), gfx_pixel(x - 1, y + 1, 0), gfx_pixel(x + 1, y + 1, 0), gfx_pixel(x - 2, y + 2, 0), gfx_pixel(x + 2, y + 2, 0);
+    gfx_pixel(x - 3, y + 3, 0), gfx_pixel(x + 3, y + 3, 0), gfx_pixel(x, y, 0);
   } else {  // a visor
     gfx_fill(x - 1, y - 2, 4, 2, 0);
     gfx_pixel(x + 1, y - 1, 15);
@@ -538,7 +641,7 @@ static void draw_sling(state_t st, int64_t now) {
   draw_bot((int)lroundf(bx), (int)lroundf(by), ammo(), now);
   line(SLING_X - 4, SLING_Y - 1, bx - 3, by);
   float x = SLING_X, y = SLING_Y;
-  for (int i = 1; i < 48; i++) {  // the first half second of the way
+  for (int i = 1; i < 31; i++) {  // only the start of the way
     vy += G * H, x += vx * H, y += vy * H;
     if (y > GROUND - 2) break;
     if (i % 5 == 0) gfx_pixel((int)x, (int)y, 15), gfx_pixel((int)x + 1, (int)y, 15);
@@ -555,8 +658,9 @@ static void draw(state_t st, bool new_best, int64_t now) {
     for (int i = 2; i < W->n; i++) {
       const body_t *b = &W->b[i];
       if (!b->on) continue;
-      if (b->kind == FOE) draw_foe((int)lroundf(b->x - 0.5f), (int)lroundf(b->y - 0.5f), now);
-      else draw_box(b);
+      if (b->kind == FOE) draw_foe((int)lroundf(b->x - 0.5f), (int)lroundf(b->y - 0.5f), b->helmet, b->floats, now);
+      else if (b->kind != BOT) draw_box(b);
+      else draw_bot((int)lroundf(b->x), (int)lroundf(b->y - 0.5f), 'R', now);
     }
     if (st == FLY && W->b[1].on) draw_bot((int)lroundf(W->b[1].x), (int)lroundf(W->b[1].y - 0.5f), ammo(), now);
     fx_draw(&W->fx, now);
@@ -566,7 +670,7 @@ static void draw(state_t st, bool new_best, int64_t now) {
     for (int x = 0; x < GFX_W; x += 3) gfx_pixel(x, TOP - 1, 15);
     snprintf(s, sizeof s, "%d", W->score);
     gfx_text(&font_small, 2, 0, s, 15, GFX_LEFT);
-    snprintf(s, sizeof s, "level %d", W->level);
+    snprintf(s, sizeof s, "fort %d", W->level);
     gfx_text(&font_small, GFX_W / 2, 0, s, 15, GFX_CENTER);
     for (int i = 0; i < W->hearts; i++) {
       int x = GFX_W - 8 - i * 9;
@@ -578,9 +682,9 @@ static void draw(state_t st, bool new_best, int64_t now) {
   }
   if (st == ANGLE || st == PULL) {
     float t = st == ANGLE ? W->ang : W->pull;
-    gfx_text(&font_small, 2, TOP + 15, st == ANGLE ? "angle" : "pull", 15, GFX_LEFT);
-    gfx_frame(2, TOP + 28, 32, 5, 15);
-    gfx_fill(4, TOP + 30, 1 + (int)(27 * t), 1, 15);
+    gfx_text(&font_small, 2, TOP + 29, st == ANGLE ? "angle" : "pull", 15, GFX_LEFT);
+    gfx_frame(2, TOP + 42, 32, 5, 15);
+    gfx_fill(4, TOP + 44, 1 + (int)(27 * t), 1, 15);
   }
   if (st == READY) {
     game_card(TOP, 62);
@@ -596,9 +700,10 @@ static void draw(state_t st, bool new_best, int64_t now) {
     gfx_text(&font_medium, GFX_W / 2, 48, s, 15, GFX_CENTER);
     gfx_text(&font_small, GFX_W / 2, 76, "tap to play again", 15, GFX_CENTER);
     gfx_text(&font_small, GFX_W / 2, 88, "hold the middle to leave", 15, GFX_CENTER);
-  } else if (now - W->t_level < 1100000) {
-    snprintf(s, sizeof s, "Level %d", W->level);
-    gfx_text(&font_medium, GFX_W / 2 + 14, 24, s, 15, GFX_CENTER);
+  } else if (now - W->t_level < 2600000) {
+    snprintf(s, sizeof s, "Fort %d", W->level);
+    gfx_text(&font_medium, GFX_W / 2 + 14, 14, s, 15, GFX_CENTER);
+    if (st != FLY) gfx_text(&font_small, GFX_W - 2, 32, FORTS[(W->level - 1) % N_FORTS].hint, 15, GFX_RIGHT);
   }
 }
 
@@ -625,7 +730,11 @@ void game_sling(QueueHandle_t q, uint8_t *fb, void (*show)(const uint8_t *fb)) {
   while (gin_step(&W->in, q, st == READY || st == OVER)) {
     int64_t now = W->in.now;
     if ((st == READY && W->in.tap) || (st == OVER && gin_again(&W->in, t_over))) {
-      W->level = 1, W->score = 0, W->hearts = HEARTS, W->ang = 0.45f, W->pull = 0.6f, new_best = false;
+      W->level = 1, W->score = 0;
+      char cp[24];
+      if (settings_get_str("sling_cp", cp, sizeof cp) == ESP_OK) sscanf(cp, "%d %d", &W->level, &W->score);
+      if (W->level < 1 || W->level > N_FORTS) W->level = 1, W->score = 0;
+      W->hearts = HEARTS, W->ang = 0.45f, W->pull = 0.6f, new_best = false;
       load();
       st = ANGLE;
     } else if (st != READY && st != OVER) {

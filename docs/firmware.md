@@ -42,7 +42,7 @@
 | Sky Hop | tap: lift; hold: glide | the middle of a gap pays; coins; S = shield; medals at 20, 60 and 120 |
 | Star Guard | slide the ship, it fires by itself | rocks break into smaller ones |
 | Bubble Pop | slide: aim; lift: shoot | three of a kind pop, what hung on them falls; misses push in a new row; a drop of six earns a bomb |
-| Robo Sling | slide: angle, slide again: pull; touch in flight: the trick | knock the drones out of ten forts; D dashes, B blows up |
+| Robo Sling | slide: angle, slide again: pull; touch in flight: the trick | knock the drones out of 15 forts; D dashes, B blows up, S splits; TNT, helmets, floaters; every fifth fort is a checkpoint |
 
 Hold the middle to leave a game when no round is on. `firmware/test/games/build.sh OUT` builds bots that
 play them (all but Star Guard) on a PC, to check they stay fair.
