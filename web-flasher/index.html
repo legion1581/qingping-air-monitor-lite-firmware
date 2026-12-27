@@ -19,6 +19,7 @@ button.q{background:none;color:var(--ac);padding:12px 8px}
 .two{display:flex;gap:18px;align-items:center;margin-bottom:12px}.two img{width:250px;height:auto;border-radius:12px;flex:none}ol{margin:0;padding-left:20px}@media(max-width:560px){.two{flex-direction:column;align-items:stretch}.two img{width:100%;max-width:320px;margin:0 auto}}
 a{color:var(--ac)}[hidden]{display:none!important}
 #checks p{margin:6px 0}#checks{margin-bottom:22px}
+label[for=pass]{margin-bottom:4px}.pw{display:flex;gap:8px;margin-bottom:10px}.pw input{flex:1;min-width:0;margin:0}.pw button{margin:0;min-width:76px}
 </style></head><body><main>
 <img class="hero" src="device.webp" width="640" height="555" alt="Qingping Air Monitor Lite">
 <h1>Qingping Air Monitor Lite Web installer</h1>
@@ -39,7 +40,8 @@ a{color:var(--ac)}[hidden]{display:none!important}
 
 <section><h2><span class="n">Step 2</span> Enter your Wi-Fi</h2>
 <label>Network name (2.4 GHz)<input type="text" id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-<label>Password<input type="password" id="pass" autocomplete="off"></label>
+<label for="pass">Password</label>
+<div class="pw"><input type="password" id="pass" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="eye" class="q" aria-pressed="false" aria-label="Show password">Show</button></div>
 <p class="dim">The password is sent only to the monitor, over Bluetooth.</p>
 <details id="publicrelay"><summary>Relay server</summary><p class="dim">The monitor takes its update order from an MQTT server. This page uses a free public one, with a random address. Until the new firmware starts, its operator can see what the monitor reports: its readings, hardware address, and your Wi-Fi's name and router address. Never the password.</p>
 <select id="relay"></select></details></section>
