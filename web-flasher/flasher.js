@@ -186,6 +186,7 @@ async function save() {
   try {
     const r = await fetch(s.zip + name, { targetAddressSpace: "local", cache: "no-store" });
     if (!r.ok) throw new Error("the monitor answered " + r.status);
+    s.local = true;
     const total = +r.headers.get("Content-Length"), parts = [], rd = r.body.getReader();
     let n = 0;
     for (let c; !(c = await rd.read()).done;) { parts.push(c.value); n += c.value.length; bar(100 * n / total); }
@@ -232,8 +233,27 @@ function next() {
 function finish(text, cls, again) {
   session.finished = true; clearInterval(session.timer); say(text, cls);
   busy = false; ready(); $("retry").hidden = !again;
-  if (cls === "ok") { $("done").hidden = false; }
+  if (cls === "ok") { $("done").hidden = false; findMonitor(session); }
   if (!again) session.mqtt.close();
+}
+// The backup tool told us the monitor's address, and the router gives it the same one again. The original
+// firmware has no web page, so any answer there is the new firmware. Asking needs the browser's local
+// network permission: without it, just offer the link after the time a restart takes.
+async function findMonitor(s) {
+  const url = s.zip && new URL("/", s.zip).href;
+  if (!url) return;
+  $("home").href = url; $("found").hidden = false; $("home").hidden = true;
+  $("where").textContent = "Waiting for the monitor to start…";
+  const t0 = Date.now();
+  let up = false;
+  while (s === session && Date.now() - t0 < (s.local ? 120000 : 30000)) {
+    await sleep(3000);
+    if (!s.local) continue;
+    try { await fetch(url, { mode: "no-cors", cache: "no-store", targetAddressSpace: "local", signal: AbortSignal.timeout(4000) }); up = true; break; } catch { /* not up yet */ }
+  }
+  if (s !== session) return;
+  $("home").hidden = false; $("where").textContent = `Its address: ${url}` + (up ? "" : ". If it doesn't open, look on the monitor under Settings → Network.");
+  if (up) say("Done. Your monitor is running the new firmware.", "ok");
 }
 function watch() {
   const s = session, now = Date.now();
@@ -263,7 +283,7 @@ function stalled() {
   finish(`The download stopped at ${session.percent} %. Restart the monitor, wait until it is on Wi-Fi and press Send again.`, "bad", true);
 }
 async function install() {
-  busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("retry").hidden = true; $("files").hidden = true; $("f1").textContent = ""; $("alt").hidden = true; $("open").disabled = false; $("checks").hidden = true; for (const k of ["k1", "k2", "k3", "k4"]) $(k).textContent = ""; $("next").disabled = true; $("s4").append($("prog")); bar(0);
+  busy = true; ready(); $("prog").hidden = false; $("done").hidden = true; $("found").hidden = true; $("retry").hidden = true; $("files").hidden = true; $("f1").textContent = ""; $("alt").hidden = true; $("open").disabled = false; $("checks").hidden = true; for (const k of ["k1", "k2", "k3", "k4"]) $(k).textContent = ""; $("next").disabled = true; $("s4").append($("prog")); bar(0);
   if (session) session.mqtt.close();
   session = null;
   try {
