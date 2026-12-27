@@ -1,7 +1,7 @@
 // Air-quality levels, LED colours and the PM2.5 calibration, as the stock 4.8.5 firmware does
 // them. Pure C (no ESP-IDF), shared by the screen/LED, HomeKit and the web page.
 //
-// From the stock image (docs/hardware.md "Status LED"): calculate_rgb_led_status at 0x400e6390
+// From the stock image (docs/hardware-details.md "Status light"): calculate_rgb_led_status at 0x400e6390
 // picks the level; 0x400e7f90 maps it to R/G/B duty fractions; the thresholds are the stock
 // defaults (China PM standard, index 0), confirmed live from its parameter struct.
 #pragma once

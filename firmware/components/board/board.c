@@ -58,7 +58,7 @@ static void __attribute__((constructor)) board_latch_early(void) {
 }
 
 // The serial pads (GPIO1 TX, GPIO3 RX, GPIO0). The stock bootloader leaves GPIO1 and GPIO3 as
-// plain, undriven GPIOs and logs on GPIO0 (docs/hardware.md), and stock never touches them. So do
+// plain, undriven GPIOs and logs on GPIO0 (docs/hardware-details.md), and stock never touches them. So do
 // we (0.2.8 to 0.3.16 drove them for our UART0 log). The log is on the web page instead
 // (/api/log). For a bench with the pads wired, the hidden setting serial_log drives them.
 void board_serial_console(bool on) {

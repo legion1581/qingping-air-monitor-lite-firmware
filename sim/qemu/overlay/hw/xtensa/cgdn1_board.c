@@ -1,7 +1,7 @@
 /*
  * Qingping Air Monitor Lite (CGDN1) board models.
  *
- * What is modelled (pins and addresses from the stock 4.8.5 image, see docs/hardware.md):
+ * What is modelled (pins and addresses from the stock 4.8.5 image, see docs/hardware-details.md):
  *   OLED   SPI2 (HSPI) write-only, DC = GPIO2, RST = GPIO22, CS held low by firmware.
  *          lcd_id 1: 4-bit grey, "00 10" then 128 columns x 80 bytes (2 px/byte).
  *          other:    1-bit, per page "B0 <page> 00 11" then 128 bytes.

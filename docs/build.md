@@ -15,7 +15,7 @@ python3 tools/ota_push.py airmonitor-xxxx.local ~/.cache/qingping_cgdn1/cgdn1-re
 
 **Keep ESP-IDF at exactly 5.5.7** (the build uses it by itself). This ESP32 reports a package ID
 that no upstream ESP-IDF knows, and without the project's PSRAM fix the firmware stops at start-up:
-see [hardware.md](hardware.md), "Package ID 3".
+see [Package ID 3](hardware.md#package-id-3).
 
 To run the emulator build, see [emulator.md](emulator.md).
 
@@ -41,5 +41,5 @@ controller) go through two small workers. About 140 KB of internal RAM stays fre
 `tools/pack_assets.py` at build time) and unpacked into PSRAM at start-up.
 
 **Partitions.** The original partition table and bootloader stay. The firmware uses the two app slots, the
-original `nvs` (own namespaces) and unused space in the `test` partition for history. See "Flash use" in
-[hardware.md](hardware.md).
+original `nvs` (own namespaces) and unused space in the `test` partition for history. See
+[hardware.md](hardware.md#flash).

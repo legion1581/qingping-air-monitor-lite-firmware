@@ -1,5 +1,5 @@
 // Stock's temperature self-heating compensation (Qingping 4.8.5, Sensor_Temp_Humi_Temp_Fix_Task),
-// ported from its disassembly; see docs/hardware.md "Temperature compensation". The model is
+// ported from its disassembly; see docs/stock-compensation.md. The model is
 // raw SHT4x temperature plus five heat-source curves of time; it runs once a second.
 
 #include "memwatch.h"

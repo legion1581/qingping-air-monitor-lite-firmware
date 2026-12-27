@@ -1,7 +1,7 @@
 // Reading history: one record per hour (mean, min and max of the 60 s samples of each metric),
 // 31 days kept in PSRAM for the web page and appended to a flash ring so it survives restarts.
 //
-// The ring is a range of the `test` partition stock never uses (docs/hardware.md "Flash use").
+// The ring is a range of the `test` partition stock never uses (docs/hardware-details.md "Flash use").
 // 64-byte records, 64 per 4 KB sector; the sector ahead is erased when the ring wraps, so at
 // least (sectors - 1) * 64 hours stay readable. The hour still being collected is also written
 // at restart, so a restart only loses the samples since then.
