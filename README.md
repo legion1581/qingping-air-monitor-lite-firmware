@@ -91,6 +91,8 @@ Needs Linux with Docker and Node 18+. [How it works](docs/emulator.md)
 - [Build](docs/build.md): compile it yourself
 - [Emulator](docs/emulator.md): run it without the hardware
 - [Hardware](docs/hardware.md): the board and how it works
+- [Articles on RoboLegion](https://robolegion.com/tag/qingping-air-monitor-lite/): how it was made, from the emulator
+  and the first boot loop to the release
 
 ## Credits
 
