@@ -1,6 +1,6 @@
-"""Anonymous install counts for the web installer: POST /stat, and the /admin page (the web server in front asks for
-the password). It stores no addresses, hardware ids or network names: only the step, versions, chip and browser type."""
-import http.server, json, os, re, socket, sqlite3, threading, time, urllib.request
+"""Anonymous install counts for the web installer: POST /stat, and the /admin page behind a password (set it with
+"stats.py passwd" on standard input; that also logs everyone out). It stores no addresses, hardware ids or network names: only the step, versions, chip and browser type."""
+import hashlib, hmac, http.server, json, os, re, secrets, socket, sqlite3, sys, threading, time, urllib.request
 
 DB, LOG, SITE = os.environ.get("DB", "/data/stats.db"), os.environ.get("DLLOG", "/log/downloads.log"), os.environ.get("SITE", "/site")
 RELAY = os.environ.get("RELAY", "relay:1883")
@@ -10,7 +10,9 @@ STEPS = ("open", "connect", "online", "board", "backup", "install", "done", "up"
 VER, SID = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}(_\d{1,4})?"), re.compile(r"[0-9a-f]{12}")
 CHIP, WHY = re.compile(r"r\d{1,3}p\d{1,2}"), re.compile(r"[a-z-]{1,24}")
 MAX_ROWS, PER_MINUTE = 500_000, 300
+SESSION, TRIES, WINDOW, MIN_PW = 30 * 86400, 10, 900, 10
 lock, recent = threading.Lock(), []
+pwlock, tries = threading.Lock(), {}   # wrong passwords per address: in memory only, for 15 minutes
 
 def db():
     c = sqlite3.connect(DB, timeout=10); c.row_factory = sqlite3.Row; return c
@@ -22,8 +24,37 @@ def init():
         CREATE INDEX IF NOT EXISTS ev_ts ON ev(ts); CREATE INDEX IF NOT EXISTS ev_sid ON ev(sid);
         CREATE TABLE IF NOT EXISTS dl(ts INTEGER, file TEXT, ok INTEGER);
         CREATE TABLE IF NOT EXISTS gh(tag TEXT, file TEXT, n INTEGER, seen INTEGER, PRIMARY KEY(tag, file));
+        CREATE TABLE IF NOT EXISTS sess(h TEXT PRIMARY KEY, exp INTEGER);
         CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);""")
         c.execute("INSERT OR IGNORE INTO kv VALUES('since',?)", (str(int(time.time())),))
+
+def scrypt(pw, salt): return hashlib.scrypt(pw.encode(), salt=salt, n=16384, r=8, p=1).hex()
+
+def set_password(pw):
+    salt = secrets.token_bytes(16)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO kv VALUES('pw',?)", (salt.hex() + ":" + scrypt(pw, salt),)); c.execute("DELETE FROM sess")
+
+def check_password(pw, who):
+    """True, False, or None after too many wrong ones"""
+    with pwlock:   # one at a time: each check takes 16 MB
+        now = time.time()
+        for k in [k for k, v in tries.items() if v[0] < now - WINDOW]: del tries[k]
+        t = tries.setdefault(who, [now, 0])
+        if t[1] >= TRIES: return None
+        with db() as c: row = c.execute("SELECT v FROM kv WHERE k='pw'").fetchone()
+        if row:
+            salt, want = row[0].split(":")
+            if hmac.compare_digest(scrypt(pw, bytes.fromhex(salt)), want): tries.pop(who, None); return True
+        t[1] += 1
+        return False
+
+def digest(token): return hashlib.sha256(token.encode()).hexdigest()
+
+def new_session():
+    token, now = secrets.token_urlsafe(32), int(time.time())
+    with db() as c: c.execute("DELETE FROM sess WHERE exp<?", (now,)); c.execute("INSERT INTO sess VALUES(?,?)", (digest(token), now + SESSION))
+    return token
 
 def browser(ua):
     n = next((n for k, n in (("Edg", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"),
@@ -137,25 +168,55 @@ class H(http.server.BaseHTTPRequestHandler):
     server_version, sys_version = "stats", ""
     timeout = 15
     def log_message(self, *a): pass
-    def out(self, code, body=b"", kind="text/plain"):
+    def out(self, code, body=b"", kind="text/plain", cookie=None):
         self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(body)))
+        if cookie is not None: self.send_header("Set-Cookie", f"aqm={cookie}; Path=/admin; Max-Age={SESSION if cookie else 0}; HttpOnly; Secure; SameSite=Strict")
         self.send_header("Cache-Control", "no-store"); self.send_header("X-Robots-Tag", "noindex"); self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src data:; frame-ancestors 'none'"); self.end_headers(); self.wfile.write(body)
+    def token(self):
+        m = re.search(r"(?:^|;\s*)aqm=([\w-]{43})(?:;|$)", self.headers.get("Cookie", "")); return m[1] if m else ""
+    def logged_in(self):
+        with db() as c: return bool(c.execute("SELECT 1 FROM sess WHERE h=? AND exp>?", (digest(self.token()), int(time.time()))).fetchone())
+    def admin_post(self, n):
+        # JSON only: another site can't send that here without permission, which this service never gives
+        if not n.isdigit() or int(n) > 1000 or self.headers.get("Content-Type") != "application/json": return self.out(400)
+        try:
+            m = json.loads(self.rfile.read(int(n))); old, new = m.get("password", ""), m.get("new", "")
+            if not (isinstance(old, str) and isinstance(new, str) and len(old) <= 200 and len(new) <= 200): raise ValueError
+            old.encode(), new.encode()
+        except (ValueError, AttributeError): return self.out(400)
+        if self.path == "/admin/logout":
+            with db() as c: c.execute("DELETE FROM sess WHERE h=?", (digest(self.token()),))
+            return self.out(204, cookie="")
+        change = self.path == "/admin/password"
+        if change and not self.logged_in(): return self.out(401)
+        if change and len(new) < MIN_PW: return self.out(400)
+        a = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0]
+        good = check_password(old, ":".join(a.split(":")[:4]))
+        if not good: return self.out(429 if good is None else 403)
+        if change: set_password(new)   # logs every browser out; this one gets a new session
+        self.out(204, cookie=new_session())
     def do_POST(self):
         n = self.headers.get("Content-Length", "")
+        if self.path in ("/admin/login", "/admin/logout", "/admin/password"): return self.admin_post(n)
         if self.path != "/stat" or not n.isdigit() or int(n) > 300: return self.out(404)
         try: add(self.rfile.read(int(n)), self.headers.get("User-Agent", ""))
         except (ValueError, AttributeError, TypeError): pass
         self.out(204)
     def do_GET(self):
         path, _, q = self.path.partition("?")
+        if path == "/admin/": path = "/admin"
         if path not in ("/admin", "/admin/data"): return self.out(404)
-        if not self.headers.get("Authorization"): return self.out(403)   # only ever reached through the password
         if path == "/admin": return self.out(200, open(HERE + "/admin.html", "rb").read(), "text/html; charset=utf-8")
+        if not self.logged_in(): return self.out(401)
         m = re.fullmatch(r"days=(\d{1,3})", q)
         self.out(200, json.dumps(data(int(m[1]) if m else 0)).encode(), "application/json")
 
 if __name__ == "__main__":
     init()
+    if sys.argv[1:] == ["passwd"]:
+        pw = sys.stdin.readline().rstrip("\r\n")
+        if len(pw) < MIN_PW: sys.exit(f"at least {MIN_PW} characters")
+        set_password(pw); print("password set"); sys.exit()
     for f in (downloads, github): threading.Thread(target=f, daemon=True).start()
     http.server.ThreadingHTTPServer(("", int(os.environ.get("PORT", "8000"))), H).serve_forever()

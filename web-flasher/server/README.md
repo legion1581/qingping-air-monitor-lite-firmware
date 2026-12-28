@@ -21,13 +21,14 @@ The firmware's address must answer directly (no redirect) and be at most 127 cha
 ## Statistics
 
 `stats` counts installs: the page reports each step to `/stat`, and nginx logs every firmware download without the address.
-`/admin` shows the numbers. The service itself has no login, so the web server in front must ask for a password:
+`/admin` shows the numbers. It has its own password page; serve it over HTTPS only (the login cookie needs it):
 
     mkdir -p stats data log; touch log/downloads.log; chown -R 100:101 data log    # stats/ = stats.py, admin.html
-    htpasswd -cB admin.htpasswd admin
+    docker compose up -d stats
+    docker exec -i aqm-lite-stats python3 -IB /app/stats.py passwd    # type the password, press Enter
 
     ProxyPass /stat  http://127.0.0.1:8094/stat
     ProxyPass /admin http://127.0.0.1:8094/admin
-    <Location "/admin"> AuthType Basic, AuthUserFile …/admin.htpasswd, Require user admin </Location>
 
-The numbers are in `data/stats.db` (SQLite).
+Change the password on the page itself, or with the same `passwd` command if you forgot it.
+The numbers and the password hash are in `data/stats.db` (SQLite).
